@@ -29,3 +29,6 @@ ADRs in this folder are numbered and kept. When a decision changes, we add a new
 | [0009](0009-sync-http-from-booking-to-catalog.md) | Synchronous HTTP from booking-service to catalog-service | Accepted |
 | [0010](0010-payment-saga-with-mock-gateway.md) | Payment saga with a mock gateway | Accepted |
 | [0011](0011-internal-service-authentication.md) | Internal service authentication with a shared API key | Accepted |
+| [0012](0012-kafka-with-transactional-outbox.md) | Kafka with a transactional outbox | Accepted |
+| [0013](0013-event-contracts-and-versioning.md) | Event contracts and versioning | Accepted |
+| [0014](0014-signed-qr-tickets.md) | Signed QR tickets | Accepted |

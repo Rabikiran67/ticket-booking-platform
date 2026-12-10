@@ -1,6 +1,6 @@
 # Architecture overview
 
-Status: `user-service`, `catalog-service`, `booking-service`, and `payment-service` are running. The gateway and notifications on this page are still the plan. The catalog tables are drawn in [catalog-data-model](catalog-data-model.md). Holds are drawn in [booking-flow](booking-flow.md). Payment is drawn in [payment-flow](payment-flow.md).
+Status: `user-service`, `catalog-service`, `booking-service`, `payment-service`, and `notification-service` are running. The API gateway on this page is still the plan. The catalog tables are drawn in [catalog-data-model](catalog-data-model.md). Holds are drawn in [booking-flow](booking-flow.md). Payment is drawn in [payment-flow](payment-flow.md). Kafka topics are drawn in [events](events.md).
 
 How a client registers, logs in, and calls `/api/v1/users/me` is drawn in [authentication](authentication.md).
 
@@ -19,13 +19,13 @@ Each service owns one job:
 | `payment-service` | Taking payment for a booking. |
 | `notification-service` | Messages to the customer, including the ticket. |
 
-Durable data lives in PostgreSQL. Users, the catalog, bookings, and payments each have their own database, so one service does not read or write another service's tables. The notification service is planned to react to events. It does not own the booking record.
+Durable data lives in PostgreSQL. Users, the catalog, bookings, payments, and notifications each have their own database, so one service does not read or write another service's tables. Notification-service reacts to `booking.events`. It does not own the booking record.
 
 Redis has two jobs. `booking-service` stores a seat hold with a 10 minute expiry. `catalog-service` uses Redis as a browse cache. The hold is the one that must stay correct under a crowd.
 
-Kafka carries events between services. A confirmed booking is a fact other services can hear. `notification-service` will listen and send the ticket. Services will not send email by reaching into each other's code.
+Kafka carries events between services. A confirmed booking is a fact other services can hear. `notification-service` listens and emails the ticket. Services do not send email by reaching into each other's code.
 
-The live seat map (WebSockets), the QR code on the ticket, and plain-English search are later weeks. They sit on top of this shape. They are not separate systems with their own databases.
+The QR code is signed by booking-service and drawn into that email. The live seat map (WebSockets) and plain-English search are later weeks. They sit on top of this shape. They are not separate systems with their own databases.
 
 ## System map
 
@@ -65,11 +65,11 @@ flowchart TB
   Kafka --> Booking
 ```
 
-The arrows are the plan. The gateway is the only HTTP door for the browser. `notification-service` is woken by Kafka, because the customer does not call it to "send me a ticket" as a separate step. The exact event names will be chosen when those services are built.
+The gateway box is still the plan. `notification-service` is woken by Kafka, because the customer does not call it to "send me a ticket" as a separate step. The event names are in [events](events.md).
 
 ## Booking flow
 
-This is the path that has to stay correct under a crowd. Holds and the booking row are in [booking-flow](booking-flow.md). Payment, the webhook, and the refund when a success arrives late are in [payment-flow](payment-flow.md). The list below is the full product path. The ticket over Kafka is still a later week. The running notify step is an HTTP call with retries, not Kafka yet.
+This is the path that has to stay correct under a crowd. Holds and the booking row are in [booking-flow](booking-flow.md). Payment, the webhook, and the refund when a success arrives late are in [payment-flow](payment-flow.md). The list below is the full product path. The running notify step is Kafka, not an HTTP callback. See [events](events.md).
 
 1. The customer picks seats for a show.
 2. `booking-service` writes a hold in Redis. The hold belongs to that customer and expires after 10 minutes. While the hold exists, another customer cannot take those seats.
@@ -79,7 +79,7 @@ This is the path that has to stay correct under a crowd. Holds and the booking r
 
 If the hold expires before confirm, the Redis key disappears. The seats return to the pool. There is no confirmed booking, so there is nothing to send.
 
-The sequence below is the same story. The arrow from payment back to booking shows the order of steps. Whether that step is an HTTP call or a Kafka event will be decided when payments are built, and that choice will get its own ADR.
+The sequence below is the same story, including the API gateway that is not built yet. The arrow from payment back to booking is `payment.events` on Kafka. That choice is [ADR 0012](../adr/0012-kafka-with-transactional-outbox.md).
 
 ```mermaid
 sequenceDiagram
@@ -102,7 +102,7 @@ sequenceDiagram
   Customer->>Web: Pay
   Web->>GW: Pay for this hold
   GW->>Pay: Take payment
-  Pay-->>Book: Payment succeeded
+  Pay-->>Book: Payment succeeded on Kafka
   Book->>DB: Save the confirmed booking
   Book->>Redis: Remove the hold
   Book->>Kafka: Booking confirmed

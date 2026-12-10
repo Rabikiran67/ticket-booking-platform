@@ -10,7 +10,7 @@ Accepted
 
 ## Context
 
-Some routes are not for the customer. `booking-service` calls `POST /internal/payments`. `payment-service` calls `POST /internal/bookings/{id}/payment-result`. Those routes change money and seats. A JWT proves which user is logged in. It does not prove that the caller is another one of our services. A customer who can reach port 8083 or 8084 could post a forged payment result.
+Some routes are not for the customer. `booking-service` calls `POST /internal/payments` and `POST /internal/payments/{id}/refund` on payment-service. Those routes create a charge and move money. A JWT proves which user is logged in. It does not prove that the caller is another one of our services. A customer who can reach port 8084 could create a payment or a refund. Payment results are no longer an HTTP route on booking-service. They arrive on Kafka. See [ADR 0012](0012-kafka-with-transactional-outbox.md).
 
 We do not have an API gateway, a service mesh, or a certificate authority in this repository yet. The services still run as separate processes on one laptop.
 
@@ -24,7 +24,7 @@ This key is a stepping stone for local development and the tests. It is not the 
 
 ## Consequences
 
-- A customer token cannot confirm or cancel a booking by calling the payment-result route.
+- A customer token cannot create a payment or a refund by calling payment-service's internal routes. Confirming a booking is a Kafka consumer, not an HTTP route a customer can post to.
 - Both processes must be started with the same `INTERNAL_API_KEY`. Spring Boot does not read `.env`, so the terminal that starts each service has to export it.
 - Anyone who can read the key, or the network between the two processes, can call the internal routes. There is no encryption of that hop and no identity per service. The key is one shared password.
 - Rotating the key means restarting every service that checks it. There is no expiry.
