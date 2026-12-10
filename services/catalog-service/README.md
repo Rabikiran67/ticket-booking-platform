@@ -32,7 +32,9 @@ $env:JWT_SECRET = "<the secret from .env>"
 mvnw.cmd -pl services/catalog-service spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
-The `local` profile adds `classpath:db/seed` to Flyway and turns SQL logging on. Without it, the schema still migrates and the seed does not load.
+The `local` profile adds `classpath:db/seed` to Flyway and turns SQL logging on. Without it, the schema still migrates and the seed does not load. The seed file is the repeatable migration `R__seed_local_catalog.sql`. It uses fixed ids and `ON CONFLICT DO NOTHING`, so a checksum change can run it again without inserting a second copy. It does not refresh rows that are already there. A database that still has the old versioned seed (`V2`) in `flyway_schema_history` must be dropped and created again. That is safe here because the database holds only seed data. Do not drop a production database to fix a migration history. Production only applies new forward migrations.
+
+`V2__prevent_overlapping_shows.sql` adds the exclusion constraint `shows_no_scheduled_overlap`. Creating a show still counts overlapping rows first and returns a clear 409. If two creates pass that count together, the constraint rejects the second insert and the API returns the same 409.
 
 On macOS or Linux, `export JWT_SECRET=...` and use `./mvnw`.
 

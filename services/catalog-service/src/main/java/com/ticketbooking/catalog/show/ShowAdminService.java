@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -73,7 +74,7 @@ public class ShowAdminService {
         if (!priced.containsAll(onScreen)) {
             throw new BadRequestException("A price is required for every seat type on the screen");
         }
-        Show show = showRepository.saveAndFlush(new Show(event, screen, request.startTime(), request.endTime()));
+        Show show = saveOrConflict(new Show(event, screen, request.startTime(), request.endTime()));
         List<ShowPrice> prices = new ArrayList<>();
         for (PriceRequest price : request.prices()) {
             if (onScreen.contains(price.seatType())) {
@@ -96,5 +97,28 @@ public class ShowAdminService {
         show.cancel();
         showRepository.saveAndFlush(show);
         return showQueryService.loadDetails(id);
+    }
+
+    private Show saveOrConflict(Show show) {
+        try {
+            return showRepository.saveAndFlush(show);
+        } catch (DataIntegrityViolationException exception) {
+            if (isOverlap(exception)) {
+                throw new ConflictException("A scheduled show already uses this screen during that time");
+            }
+            throw exception;
+        }
+    }
+
+    private static boolean isOverlap(Throwable exception) {
+        Throwable current = exception;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && (message.contains("shows_no_scheduled_overlap") || message.contains("23P01"))) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 }
