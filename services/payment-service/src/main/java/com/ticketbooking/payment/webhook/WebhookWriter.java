@@ -1,11 +1,15 @@
 package com.ticketbooking.payment.webhook;
 
+import com.ticketbooking.events.PaymentFailed;
+import com.ticketbooking.events.PaymentSucceeded;
+import com.ticketbooking.events.RefundSucceeded;
 import com.ticketbooking.payment.common.DuplicateWebhookException;
 import com.ticketbooking.payment.common.NotFoundException;
+import com.ticketbooking.payment.kafka.KafkaTopics;
+import com.ticketbooking.payment.outbox.OutboxAppender;
 import com.ticketbooking.payment.payment.Payment;
 import com.ticketbooking.payment.payment.PaymentRepository;
 import com.ticketbooking.payment.payment.PaymentStatus;
-import com.ticketbooking.payment.refund.Refund;
 import com.ticketbooking.payment.refund.RefundRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -17,18 +21,21 @@ public class WebhookWriter {
     private final ProcessedWebhookEventRepository events;
     private final PaymentRepository payments;
     private final RefundRepository refunds;
+    private final OutboxAppender outboxAppender;
 
     public WebhookWriter(
             ProcessedWebhookEventRepository events,
             PaymentRepository payments,
-            RefundRepository refunds) {
+            RefundRepository refunds,
+            OutboxAppender outboxAppender) {
         this.events = events;
         this.payments = payments;
         this.refunds = refunds;
+        this.outboxAppender = outboxAppender;
     }
 
     @Transactional
-    public boolean apply(WebhookPayload payload) {
+    public void apply(WebhookPayload payload) {
         try {
             events.saveAndFlush(new ProcessedWebhookEvent(payload.eventId()));
         } catch (DataIntegrityViolationException exception) {
@@ -42,10 +49,11 @@ public class WebhookWriter {
             case "refund.succeeded" -> refunded(payment);
             default -> false;
         };
-        if (changed) {
-            payments.saveAndFlush(payment);
+        if (!changed) {
+            return;
         }
-        return changed && (payment.getStatus() == PaymentStatus.SUCCEEDED || payment.getStatus() == PaymentStatus.FAILED);
+        payments.saveAndFlush(payment);
+        append(payment);
     }
 
     private boolean refunded(Payment payment) {
@@ -57,5 +65,29 @@ public class WebhookWriter {
             refunds.save(refund);
         });
         return true;
+    }
+
+    private void append(Payment payment) {
+        String currency = payment.getCurrency() == null ? "INR" : payment.getCurrency().trim();
+        if (payment.getStatus() == PaymentStatus.SUCCEEDED) {
+            PaymentSucceeded event = PaymentSucceeded.of(
+                    payment.getId(), payment.getBookingId(), payment.getAmountMinor(), currency);
+            outboxAppender.append(event.eventId(), "Payment", payment.getId(), event.eventType(),
+                    KafkaTopics.PAYMENT_EVENTS, payment.getBookingId(), event);
+            return;
+        }
+        if (payment.getStatus() == PaymentStatus.FAILED) {
+            PaymentFailed event = PaymentFailed.of(
+                    payment.getId(), payment.getBookingId(), payment.getAmountMinor(), currency);
+            outboxAppender.append(event.eventId(), "Payment", payment.getId(), event.eventType(),
+                    KafkaTopics.PAYMENT_EVENTS, payment.getBookingId(), event);
+            return;
+        }
+        if (payment.getStatus() == PaymentStatus.REFUNDED) {
+            RefundSucceeded event = RefundSucceeded.of(
+                    payment.getId(), payment.getBookingId(), payment.getAmountMinor(), currency);
+            outboxAppender.append(event.eventId(), "Payment", payment.getId(), event.eventType(),
+                    KafkaTopics.PAYMENT_EVENTS, payment.getBookingId(), event);
+        }
     }
 }
