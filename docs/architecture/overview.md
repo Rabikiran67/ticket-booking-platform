@@ -1,6 +1,8 @@
 # Architecture overview
 
-Status: planned. No service in this repository is running yet. This page is the map we will build toward.
+Status: `user-service` is running, including sign up and login. The other services on this page are still the plan.
+
+How a client registers, logs in, and calls `/api/v1/users/me` is drawn in [authentication](authentication.md).
 
 ## The picture in plain English
 

@@ -4,7 +4,7 @@ SeatSync is an event and movie ticket booking platform. It is a portfolio projec
 
 A customer will browse movies and live events, pick seats, hold them for a short time, pay, and receive a ticket. Behind that simple flow, separate services will own accounts, the catalog, bookings, payments, and notifications, and they will talk to each other through an API gateway, Redis, and Kafka.
 
-`user-service` runs. It starts, migrates its own PostgreSQL database, and answers `GET /api/v1/ping`. Sign up, log in, and the other services are not built yet.
+`user-service` runs. A client can register, log in, receive a JWT, and call a protected endpoint with it. The other services are not built yet.
 
 ## The problem
 
@@ -78,10 +78,10 @@ ticket-booking-platform/
 
 ## Project status
 
-Week 1 is the skeleton. Week 2 has started: `user-service` boots against PostgreSQL and is tested. Sign up, log in, and JWT are still ahead.
+Week 1 is the skeleton. Week 2 is in place: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Refresh tokens and the other services are still ahead.
 
 - [x] Week 1 — Repository setup and documentation
-- [ ] Week 2 — `user-service`: foundation is in place. Sign up, log in, and JWT are not built yet.
+- [x] Week 2 — `user-service`: sign up, log in, JWT, and role checks
 - [ ] Week 3 — `catalog-service`: movies, events, venues, and shows
 - [ ] Week 4 — Bookings with Redis seat holds
 - [ ] Week 5 — Payments
@@ -98,19 +98,28 @@ Docker Desktop must be running. Copy the env template once. `.env` is gitignored
 ```text
 copy .env.example .env
 docker compose --env-file .env -f infra/docker/docker-compose.yml up -d
+```
+
+Generate a JWT secret and put it in `.env` as `JWT_SECRET`. `openssl rand -base64 48` is the command. The secret must be at least 32 bytes. Spring Boot does not read `.env` by itself, so set it in the same terminal before starting the service:
+
+```text
+$env:JWT_SECRET = "<the secret from .env>"
+$env:JWT_EXPIRY = "PT15M"
 mvnw.cmd -pl services/user-service spring-boot:run
 ```
 
-On macOS or Linux, use `./mvnw` instead of `mvnw.cmd`. The wrapper downloads Maven on first use. You do not install Maven yourself.
+On macOS or Linux, use `export JWT_SECRET=...` and `./mvnw` instead of `mvnw.cmd`. The wrapper downloads Maven on first use. You do not install Maven yourself.
 
-Then open `http://localhost:8081/api/v1/ping` and `http://localhost:8081/actuator/health`.
+Then open `http://localhost:8081/api/v1/ping` and `http://localhost:8081/actuator/health`. Register and login calls are in [the user-service API doc](docs/api/user-service.md).
 
-The placeholders in `.env.example` are for this local PostgreSQL only: database `user_db`, user `postgres`, password `postgres`. Replace them if you run anything other than this laptop database.
+The placeholders in `.env.example` are for this local PostgreSQL only: database `user_db`, user `postgres`, password `postgres`. `JWT_SECRET` in that file is empty on purpose. Replace the database password if you run anything other than this laptop database.
 
 ## Documentation
 
 - [Documentation index](docs/README.md)
 - [Architecture overview](docs/architecture/overview.md)
+- [Authentication](docs/architecture/authentication.md)
+- [user-service API](docs/api/user-service.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Daily log](docs/daily-log/2026-12-10.md)
 - [Contributing](CONTRIBUTING.md)
