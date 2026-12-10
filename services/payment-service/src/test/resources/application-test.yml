@@ -6,14 +6,17 @@ app:
     secret: test-webhook-secret-at-least-32b
   internal:
     api-key: test-internal-key
-  booking:
-    retry:
-      max-retries: 3
-      delay-ms: 20
-      multiplier: 2
-      max-delay-ms: 80
-      scan-delay-ms: 3600000
+  outbox:
+    relay-delay-ms: 200
   gateway:
     mock:
       min-delay: PT0.05S
       max-delay: PT0.05S
+
+spring:
+  kafka:
+    producer:
+      properties:
+        delivery.timeout.ms: 3000
+        request.timeout.ms: 1000
+        max.block.ms: 1000

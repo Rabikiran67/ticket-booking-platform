@@ -59,6 +59,7 @@ class BookingExpiryIT {
             stub = new CatalogStub();
         }
         registry.add("app.catalog.base-url", stub::baseUrl);
+        SharedKafka.register(registry);
     }
 
     @AfterAll

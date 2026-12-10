@@ -70,7 +70,7 @@ final class CatalogStub {
         String startText = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(start);
         String endText = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(start.plusHours(3));
         return """
-                {"id":"%s","startTime":"%s","endTime":"%s","status":"SCHEDULED","prices":[{"seatType":"REGULAR","price":200.00}]}
+                {"id":"%s","startTime":"%s","endTime":"%s","status":"SCHEDULED","event":{"id":"00000000-0000-0000-0000-0000000000bb","title":"The Last Screening"},"venueName":"Plaza","screenName":"Screen 1","prices":[{"seatType":"REGULAR","price":200.00}]}
                 """.formatted(SHOW_ID, startText, endText);
     }
 

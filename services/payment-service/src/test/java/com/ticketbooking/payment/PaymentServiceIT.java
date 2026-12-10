@@ -1,6 +1,8 @@
 package com.ticketbooking.payment;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,15 +11,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.ticketbooking.payment.common.Signatures;
-import com.ticketbooking.payment.internal.NotificationRetryJob;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +29,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -39,6 +43,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.DockerClientFactory;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
@@ -52,21 +57,9 @@ class PaymentServiceIT {
     @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
 
-    private static BookingStub bookings;
-
     @DynamicPropertySource
-    static void booking(DynamicPropertyRegistry registry) throws Exception {
-        if (bookings == null) {
-            bookings = new BookingStub();
-        }
-        registry.add("app.booking.base-url", bookings::baseUrl);
-    }
-
-    @AfterAll
-    static void stopStub() {
-        if (bookings != null) {
-            bookings.stop();
-        }
+    static void kafka(DynamicPropertyRegistry registry) {
+        SharedKafka.register(registry);
     }
 
     @Autowired
@@ -76,14 +69,14 @@ class PaymentServiceIT {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private NotificationRetryJob notificationRetryJob;
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void clean() {
         jdbc.update("DELETE FROM refunds");
         jdbc.update("DELETE FROM processed_webhook_events");
+        jdbc.update("DELETE FROM outbox_events");
         jdbc.update("DELETE FROM payments");
-        bookings.fail(false);
     }
 
     @Test
@@ -103,18 +96,29 @@ class PaymentServiceIT {
     }
 
     @Test
-    void aSuccessfulCheckoutNotifiesBooking() throws Exception {
+    void aRolledBackTransactionLeavesNoOutboxRow() {
+        UUID id = UUID.randomUUID();
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update("""
+                    INSERT INTO outbox_events (id, aggregate_type, aggregate_id, event_type, topic, message_key, payload)
+                    VALUES (?, 'Payment', ?, 'PaymentSucceeded', 'payment.events', ?, CAST(? AS jsonb))
+                    """, id, id, id.toString(), "{\"eventType\":\"PaymentSucceeded\"}");
+            throw new IllegalStateException("rollback");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(count("outbox_events")).isZero();
+    }
+
+    @Test
+    void aSuccessfulCheckoutPublishesPaymentSucceeded() throws Exception {
         UUID bookingId = UUID.randomUUID();
         MvcResult created = create(bookingId, UUID.randomUUID());
-        String body = created.getResponse().getContentAsString();
-        String orderId = JsonPath.read(body, "$.gatewayOrderId");
+        String orderId = JsonPath.read(created.getResponse().getContentAsString(), "$.gatewayOrderId");
         mockMvc.perform(post("/mock-gateway/orders/{id}/pay", orderId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"outcome\":\"SUCCESS\"}"))
                 .andExpect(status().isAccepted());
-        waitUntil(() -> "SUCCEEDED".equals(statusOf(bookingId)) && bookings.calls() >= 1);
-        assertThat(notified(bookingId)).isTrue();
-        assertThat(bookings.bodies().getFirst()).contains("SUCCEEDED");
+        await().atMost(Duration.ofSeconds(15)).until(() -> published(bookingId, "PaymentSucceeded"));
+        assertThat(messages("payment.events", bookingId.toString()).getFirst()).contains("PaymentSucceeded");
     }
 
     @Test
@@ -145,31 +149,30 @@ class PaymentServiceIT {
                 .andExpect(status().isOk());
         assertThat(statusOf(bookingId)).isEqualTo("SUCCEEDED");
         assertThat(count("processed_webhook_events")).isEqualTo(1);
-        assertThat(bookings.calls()).isEqualTo(1);
+        await().atMost(Duration.ofSeconds(10)).until(() -> outboxRows(bookingId) == 1);
     }
 
     @Test
-    void bookingDowntimeIsRetriedLater() throws Exception {
-        bookings.fail(true);
+    void theRelayWaitsWhenKafkaIsPausedAndPublishesOnceItReturns() throws Exception {
+        var docker = DockerClientFactory.instance().client();
+        String container = SharedKafka.KAFKA.getContainerId();
         UUID bookingId = UUID.randomUUID();
-        MvcResult created = create(bookingId, UUID.randomUUID());
-        String orderId = JsonPath.read(created.getResponse().getContentAsString(), "$.gatewayOrderId");
-        String event = webhook("evt-down", "payment.succeeded", orderId, "pay_down");
-        String signature = Signatures.hmacSha256Hex(WEBHOOK_SECRET, event.getBytes(StandardCharsets.UTF_8));
-        mockMvc.perform(post("/api/v1/payments/webhooks/mock")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .header("X-Signature", signature)
-                        .content(event))
-                .andExpect(status().isOk());
-        assertThat(statusOf(bookingId)).isEqualTo("SUCCEEDED");
-        assertThat(notified(bookingId)).isFalse();
-        int attemptsWhileDown = bookings.calls();
-        assertThat(attemptsWhileDown).isGreaterThan(1);
-
-        bookings.fail(false);
-        notificationRetryJob.retryUnsent();
-        assertThat(notified(bookingId)).isTrue();
-        assertThat(bookings.calls()).isGreaterThan(attemptsWhileDown);
+        docker.pauseContainerCmd(container).exec();
+        try {
+            MvcResult created = create(bookingId, UUID.randomUUID());
+            String orderId = JsonPath.read(created.getResponse().getContentAsString(), "$.gatewayOrderId");
+            String event = webhook("evt-pause", "payment.succeeded", orderId, "pay_pause");
+            mockMvc.perform(post("/api/v1/payments/webhooks/mock")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .header("X-Signature", Signatures.hmacSha256Hex(WEBHOOK_SECRET, event.getBytes(StandardCharsets.UTF_8)))
+                            .content(event))
+                    .andExpect(status().isOk());
+            await().atMost(Duration.ofSeconds(20)).until(() -> attempts(bookingId) >= 1 && !published(bookingId, "PaymentSucceeded"));
+        } finally {
+            docker.unpauseContainerCmd(container).exec();
+        }
+        await().atMost(Duration.ofSeconds(20)).until(() -> published(bookingId, "PaymentSucceeded"));
+        assertThat(messages("payment.events", bookingId.toString())).isNotEmpty();
     }
 
     @Test
@@ -190,7 +193,8 @@ class PaymentServiceIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REFUND_PENDING"));
         assertThat(statusOf(bookingId)).isEqualTo("REFUND_PENDING");
-        waitUntil(() -> "REFUNDED".equals(statusOf(bookingId)));
+        await().atMost(Duration.ofSeconds(15)).until(() -> "REFUNDED".equals(statusOf(bookingId)));
+        await().atMost(Duration.ofSeconds(15)).until(() -> published(bookingId, "RefundSucceeded"));
         Integer refunds = jdbc.queryForObject(
                 "SELECT count(*) FROM refunds WHERE status = 'SUCCEEDED'", Integer.class);
         assertThat(refunds).isEqualTo(1);
@@ -218,10 +222,48 @@ class PaymentServiceIT {
         return jdbc.queryForObject("SELECT status FROM payments WHERE booking_id = ?", String.class, bookingId);
     }
 
-    private boolean notified(UUID bookingId) {
-        Boolean value = jdbc.queryForObject(
-                "SELECT booking_notified FROM payments WHERE booking_id = ?", Boolean.class, bookingId);
-        return Boolean.TRUE.equals(value);
+    private boolean published(UUID bookingId, String eventType) {
+        Integer rows = jdbc.queryForObject("""
+                SELECT count(*) FROM outbox_events
+                WHERE message_key = ? AND event_type = ? AND published_at IS NOT NULL
+                """, Integer.class, bookingId.toString(), eventType);
+        return rows != null && rows > 0;
+    }
+
+    private int attempts(UUID bookingId) {
+        Integer rows = jdbc.queryForObject(
+                "SELECT COALESCE(MAX(attempts), 0) FROM outbox_events WHERE message_key = ?",
+                Integer.class, bookingId.toString());
+        return rows == null ? 0 : rows;
+    }
+
+    private int outboxRows(UUID bookingId) {
+        Integer rows = jdbc.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE message_key = ?", Integer.class, bookingId.toString());
+        return rows == null ? 0 : rows;
+    }
+
+    private List<String> messages(String topic, String key) {
+        Properties props = new Properties();
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, SharedKafka.KAFKA.getBootstrapServers());
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.GROUP_ID_CONFIG, "test-" + UUID.randomUUID());
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, org.apache.kafka.common.serialization.StringDeserializer.class);
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, org.apache.kafka.common.serialization.StringDeserializer.class);
+        List<String> found = new ArrayList<>();
+        try (org.apache.kafka.clients.consumer.KafkaConsumer<String, String> consumer =
+                new org.apache.kafka.clients.consumer.KafkaConsumer<>(props)) {
+            consumer.subscribe(List.of(topic));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (System.nanoTime() < deadline && found.isEmpty()) {
+                for (org.apache.kafka.clients.consumer.ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(200))) {
+                    if (key.equals(record.key())) {
+                        found.add(record.value());
+                    }
+                }
+            }
+        }
+        return found;
     }
 
     private int count(String table) {
@@ -233,17 +275,6 @@ class PaymentServiceIT {
         return """
                 {"eventId":"%s","type":"%s","gatewayOrderId":"%s","gatewayPaymentId":"%s","amountMinor":20000}
                 """.formatted(eventId, type, orderId, paymentId);
-    }
-
-    private static void waitUntil(java.util.function.BooleanSupplier condition) throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-        while (System.nanoTime() < deadline) {
-            if (condition.getAsBoolean()) {
-                return;
-            }
-            Thread.sleep(40);
-        }
-        throw new AssertionError("condition was not met in time");
     }
 
     private static String token(UUID userId) {
