@@ -1,0 +1,5 @@
+app:
+  jwt:
+    secret: test-only-secret-must-be-32-bytes-min
+    expiry: PT15M
+    issuer: ticket-booking/user-service

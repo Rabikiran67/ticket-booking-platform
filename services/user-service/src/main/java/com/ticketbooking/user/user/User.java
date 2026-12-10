@@ -8,6 +8,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Locale;
 import java.util.UUID;
 
 @Entity
@@ -39,9 +40,9 @@ public class User {
     }
 
     public User(String email, String passwordHash, String fullName) {
-        this.email = email;
+        this.email = normalizeEmail(email);
         this.passwordHash = passwordHash;
-        this.fullName = fullName;
+        this.fullName = fullName == null ? null : fullName.trim();
     }
 
     @PrePersist
@@ -75,7 +76,14 @@ public class User {
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = normalizeEmail(email);
+    }
+
+    private static String normalizeEmail(String email) {
+        if (email == null) {
+            return null;
+        }
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 
     public String getPasswordHash() {
@@ -99,7 +107,7 @@ public class User {
     }
 
     public void setRole(String role) {
-        this.role = role;
+        this.role = role == null ? null : role.trim().toUpperCase(Locale.ROOT);
     }
 
     public OffsetDateTime getCreatedAt() {
