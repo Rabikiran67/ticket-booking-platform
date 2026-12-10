@@ -32,3 +32,4 @@ ADRs in this folder are numbered and kept. When a decision changes, we add a new
 | [0012](0012-kafka-with-transactional-outbox.md) | Kafka with a transactional outbox | Accepted |
 | [0013](0013-event-contracts-and-versioning.md) | Event contracts and versioning | Accepted |
 | [0014](0014-signed-qr-tickets.md) | Signed QR tickets | Accepted |
+| [0015](0015-frontend-stack-and-design-system.md) | Frontend stack and design system | Accepted |
