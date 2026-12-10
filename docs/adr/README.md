@@ -1,0 +1,22 @@
+# Architecture decision records
+
+An Architecture Decision Record (ADR) is a short document that captures one important technical decision, the context that forced it, and the consequences of the choice.
+
+We write an ADR when a later reader would otherwise have to guess why the repository looks the way it does. We do not write an ADR for formatting, naming a local variable, or a choice that is cheap to change tomorrow.
+
+ADRs in this folder are numbered and kept. When a decision changes, we add a new ADR that supersedes the old one. We leave the old file in place so the history of the decision stays readable.
+
+## How to add one
+
+1. Copy [0000-adr-template.md](0000-adr-template.md).
+2. Name the file `NNNN-short-title.md`, using the next number.
+3. Fill in every section. Status starts as `Proposed` and becomes `Accepted` when the decision is in force.
+4. Add the new file to the list below.
+
+## Records
+
+| ADR | Title | Status |
+| --- | --- | --- |
+| [0000](0000-adr-template.md) | ADR template | Template |
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-monorepo-with-microservices.md) | Monorepo for services and the frontend | Accepted |
