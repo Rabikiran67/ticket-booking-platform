@@ -1,6 +1,6 @@
 # Booking flow
 
-`booking-service` holds seats in Redis for 10 minutes and then writes a `CONFIRMED` booking. Payment is Step 6. Until then, confirm skips payment on purpose. The status is still `CONFIRMED` so the seat is sold, and the code marks that shortcut as temporary.
+`booking-service` holds seats in Redis for 10 minutes. Confirm inserts `PENDING_PAYMENT` and asks `payment-service` to take the money. The payment sequence, including a late success that refunds, is in [payment-flow](payment-flow.md).
 
 Catalog owns the show, the seats, and the prices. Booking asks catalog over HTTP ([ADR 0009](../adr/0009-sync-http-from-booking-to-catalog.md)). Booking never reads `catalog_db`.
 
@@ -29,9 +29,9 @@ sequenceDiagram
   alt Customer confirms in time
     Customer->>Book: POST /bookings (Idempotency-Key)
     Book->>Redis: Hold still exists and belongs to this user
-    Book->>DB: Insert booking and seats
+    Book->>DB: Insert PENDING_PAYMENT and seats
     Book->>Redis: Lua release, only if the value is still this hold
-    Book-->>Customer: 201 booking (200 if the same key is repeated)
+    Book-->>Customer: 201 PENDING_PAYMENT and a checkout URL
   else Hold expires or is released
     Redis-->>Redis: TTL deletes the keys
     Customer->>Book: POST /bookings
@@ -48,18 +48,14 @@ A second customer who holds a taken seat gets 409 and a `takenSeatIds` list. The
 ```mermaid
 stateDiagram-v2
   [*] --> HELD: seats held in Redis
-  HELD --> CONFIRMED: confirm before expiry (temporary, no payment yet)
+  HELD --> PENDING_PAYMENT: confirm before the hold TTL
   HELD --> [*]: TTL or DELETE /holds/{id}
+  PENDING_PAYMENT --> CONFIRMED: payment succeeded
+  PENDING_PAYMENT --> CANCELLED: payment failed, or payment-service was down
+  PENDING_PAYMENT --> EXPIRED: payment window ended
   CONFIRMED --> CANCELLED: owner cancels before the show starts
-  CANCELLED --> [*]
-
-  state future {
-    [*] --> PENDING_PAYMENT: confirm will create this once payments exist
-    PENDING_PAYMENT --> CONFIRMED: payment succeeds
-    PENDING_PAYMENT --> EXPIRED: payment window ends
-  }
 ```
 
-`PENDING_PAYMENT` and `EXPIRED` are not in the database check constraint yet. The diagram keeps them so Step 6 does not invent a new story. Today the only stored statuses are `CONFIRMED` and `CANCELLED`.
+Stored statuses are `PENDING_PAYMENT`, `CONFIRMED`, `CANCELLED`, and `EXPIRED`. A `PENDING_PAYMENT` seat shows as `HELD`. A `CONFIRMED` seat shows as `BOOKED`.
 
-Cancel sets `released_at` on the seat rows. Those rows leave the partial unique index, and availability shows `AVAILABLE` again. A cancel after the show has started is 400. A concurrent cancel that loses the `@Version` check is 409.
+Cancel sets `released_at` on the seat rows. Those rows leave the partial unique index, and availability shows `AVAILABLE` again. Cancelling a `CONFIRMED` booking also requests a refund. A cancel after the show has started is 400. A concurrent cancel that loses the `@Version` check is 409. Past `expires_at`, a job sets `EXPIRED` with `FOR UPDATE SKIP LOCKED` so two instances do not take the same row. That job is described in [payment-flow](payment-flow.md).

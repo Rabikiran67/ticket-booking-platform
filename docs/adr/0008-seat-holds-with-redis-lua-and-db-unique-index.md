@@ -12,7 +12,7 @@ Accepted
 
 Two customers can click the same seat in the same millisecond. A check that reads "is this seat free?" and then writes the booking is a check-then-act race: both reads can pass before either write lands. Catalog already hit the same shape when two admins create overlapping shows. The friendly count is still there, and `shows_no_scheduled_overlap` is the backstop. Booking needs the same honesty for seats, under a much larger crowd.
 
-A hold is temporary. The customer has about 10 minutes (`HOLD_TTL`, default `PT10M`) to confirm. After that the seat must be free again without a cleanup job. A confirmed booking is permanent until the owner cancels, and a cancel must put the seat back on sale. Payment is not built yet, so confirm writes status `CONFIRMED` directly. That status is temporary until Step 6 adds `PENDING_PAYMENT`.
+A hold is temporary. The customer has about 10 minutes (`HOLD_TTL`, default `PT10M`) to confirm. After that the seat must be free again without a cleanup job. Confirm inserts `PENDING_PAYMENT`. The payment saga in [ADR 0010](0010-payment-saga-with-mock-gateway.md) moves that row to `CONFIRMED`, `CANCELLED`, or `EXPIRED`. A confirmed booking stays until the owner cancels, and a cancel must put the seat back on sale.
 
 The seat layout lives in `catalog_db`. Bookings live in `booking_db`. There is no foreign key across those databases.
 
