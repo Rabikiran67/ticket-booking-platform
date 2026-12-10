@@ -1,0 +1,35 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "payment-service", "version": "0.0.1" },
+  "paths": {
+    "/api/v1/payments/{id}": {
+      "get": {
+        "operationId": "payment",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Payment",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Payment" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Payment": {
+        "type": "object",
+        "required": ["id", "bookingId", "status", "amountMinor", "currency"],
+        "properties": {
+          "id": { "type": "string" },
+          "bookingId": { "type": "string" },
+          "status": { "type": "string" },
+          "amountMinor": { "type": "integer", "format": "int64" },
+          "currency": { "type": "string" },
+          "gatewayOrderId": { "type": "string" },
+          "failureReason": { "type": "string", "nullable": true }
+        }
+      }
+    }
+  }
+}
