@@ -54,6 +54,9 @@ app:
     relay-delay-ms: 500
   ticket:
     signing-secret: ${TICKET_SIGNING_SECRET}
+  realtime:
+    allowed-origins:
+      - ${REALTIME_ALLOWED_ORIGIN:http://localhost:5173}
 
 server:
   port: 8083
