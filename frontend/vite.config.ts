@@ -23,6 +23,8 @@ export default defineConfig({
       '/api/v1/holds': { target: booking, changeOrigin: true },
       '/api/v1/bookings': { target: booking, changeOrigin: true },
       '/api/v1/tickets': { target: booking, changeOrigin: true },
+      '/ws': { target: booking, ws: true, changeOrigin: true },
+      '/mock-gateway': { target: payment, changeOrigin: true },
       '/api/v1/payments': { target: payment, changeOrigin: true },
       '/api/v1/admin/users': { target: user, changeOrigin: true },
       '/api/v1/auth': { target: user, changeOrigin: true },
@@ -35,5 +37,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: './src/test/setup.ts',
+    // Playwright specs live in e2e/ and use a different test runner.
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })
