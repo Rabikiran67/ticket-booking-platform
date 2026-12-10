@@ -40,6 +40,11 @@ public class CatalogGateway {
         if (show.startTime() == null || !show.startTime().isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
             throw new BadRequestException("Show has already started");
         }
+        if (show.event() == null || show.event().title() == null || show.event().title().isBlank()
+                || show.venueName() == null || show.venueName().isBlank()
+                || show.screenName() == null || show.screenName().isBlank()) {
+            throw new BadRequestException("Show is missing its event");
+        }
         return show;
     }
 

@@ -14,12 +14,22 @@ import com.ticketbooking.booking.hold.HoldService;
 import com.ticketbooking.booking.payment.PaymentClient;
 import com.ticketbooking.booking.payment.PaymentOrder;
 import com.ticketbooking.booking.payment.PaymentProperties;
+import com.ticketbooking.booking.ticket.QrCodes;
+import com.ticketbooking.booking.ticket.TicketClaims;
+import com.ticketbooking.booking.ticket.TicketController.CheckInResponse;
+import com.ticketbooking.booking.ticket.TicketTokens;
+import com.ticketbooking.events.PaymentFailed;
+import com.ticketbooking.events.PaymentSucceeded;
+import com.ticketbooking.events.RefundSucceeded;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,8 +40,14 @@ public class BookingService {
     private final BookingWriter bookingWriter;
     private final HoldService holdService;
     private final CatalogGateway catalogGateway;
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
+
     private final PaymentClient paymentClient;
     private final PaymentProperties paymentProperties;
+    private final BookingEvents bookingEvents;
+    private final TicketTokens ticketTokens;
+    private final QrCodes qrCodes;
+    private final ProcessedEventRepository processedEvents;
 
     public BookingService(
             BookingRepository bookingRepository,
@@ -39,28 +55,40 @@ public class BookingService {
             HoldService holdService,
             CatalogGateway catalogGateway,
             PaymentClient paymentClient,
-            PaymentProperties paymentProperties) {
+            PaymentProperties paymentProperties,
+            BookingEvents bookingEvents,
+            TicketTokens ticketTokens,
+            QrCodes qrCodes,
+            ProcessedEventRepository processedEvents) {
         this.bookingRepository = bookingRepository;
         this.bookingWriter = bookingWriter;
         this.holdService = holdService;
         this.catalogGateway = catalogGateway;
         this.paymentClient = paymentClient;
         this.paymentProperties = paymentProperties;
+        this.bookingEvents = bookingEvents;
+        this.ticketTokens = ticketTokens;
+        this.qrCodes = qrCodes;
+        this.processedEvents = processedEvents;
     }
 
-    public StartedBooking createFromHold(UUID userId, UUID holdId, UUID idempotencyKey) {
+    public StartedBooking createFromHold(UUID userId, String email, UUID holdId, UUID idempotencyKey) {
         return bookingRepository.findWithSeatsByUserIdAndIdempotencyKey(userId, idempotencyKey)
                 .map(booking -> new StartedBooking(checkout(booking), false))
-                .orElseGet(() -> create(userId, holdId, idempotencyKey));
+                .orElseGet(() -> create(userId, email, holdId, idempotencyKey));
     }
 
-    private StartedBooking create(UUID userId, UUID holdId, UUID idempotencyKey) {
+    private StartedBooking create(UUID userId, String email, UUID holdId, UUID idempotencyKey) {
+        if (email == null || email.isBlank()) {
+            throw new BadRequestException("Token is missing an email");
+        }
         HoldInfo hold = holdService.requireOwned(userId, holdId);
-        catalogGateway.requireBookable(hold.showId());
+        var show = catalogGateway.requireBookable(hold.showId());
         OffsetDateTime expiresAt = OffsetDateTime.now(ZoneOffset.UTC).plus(paymentProperties.ttl());
+        ShowSnapshot snapshot = new ShowSnapshot(show.event().title(), show.venueName(), show.screenName(), show.startTime());
         Booking booking;
         try {
-            booking = bookingWriter.insert(userId, hold, idempotencyKey, expiresAt);
+            booking = bookingWriter.insert(userId, email, hold, idempotencyKey, expiresAt, snapshot);
         } catch (IdempotencyRaceException exception) {
             Booking winner = bookingRepository.findWithSeatsByUserIdAndIdempotencyKey(userId, idempotencyKey)
                     .orElseThrow(() -> new ConflictException("Seat already booked"));
@@ -74,6 +102,33 @@ public class BookingService {
         } catch (ServiceUnavailableException exception) {
             bookingWriter.cancelAndRelease(booking.getId());
             throw exception;
+        }
+    }
+
+    @Transactional
+    public void applyIncomingPayment(Object event) {
+        if (event instanceof PaymentSucceeded succeeded) {
+            remember(succeeded.eventId(), succeeded.eventType());
+            applyPaymentResult(succeeded.bookingId(), succeeded.paymentId(), "SUCCEEDED");
+            return;
+        }
+        if (event instanceof PaymentFailed failed) {
+            remember(failed.eventId(), failed.eventType());
+            applyPaymentResult(failed.bookingId(), failed.paymentId(), "FAILED");
+            return;
+        }
+        if (event instanceof RefundSucceeded refund) {
+            remember(refund.eventId(), refund.eventType());
+            return;
+        }
+        throw new BadRequestException("Payment event is not valid");
+    }
+
+    private void remember(UUID eventId, String eventType) {
+        try {
+            processedEvents.saveAndFlush(new ProcessedEvent(eventId, eventType));
+        } catch (DataIntegrityViolationException exception) {
+            throw new DuplicateEventException();
         }
     }
 
@@ -98,7 +153,9 @@ public class BookingService {
         }
         if (booking.getStatus() == BookingStatus.PENDING_PAYMENT) {
             booking.confirmPayment(paymentId);
+            booking.issueTicket(ticketTokens.sign(booking));
             bookingRepository.saveAndFlush(booking);
+            bookingEvents.confirmed(booking);
             return;
         }
         if (booking.getStatus() == BookingStatus.EXPIRED || booking.getStatus() == BookingStatus.CANCELLED) {
@@ -118,6 +175,7 @@ public class BookingService {
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             booking.getSeats().forEach(seat -> seat.release(now));
             bookingRepository.saveAndFlush(booking);
+            bookingEvents.cancelled(booking, "Payment failed", false);
         }
     }
 
@@ -144,7 +202,8 @@ public class BookingService {
         if (show.startTime() == null || !show.startTime().isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
             throw new BadRequestException("The show has already started");
         }
-        if (booking.getStatus() == BookingStatus.CONFIRMED) {
+        boolean refundExpected = booking.getStatus() == BookingStatus.CONFIRMED;
+        if (refundExpected) {
             if (booking.getPaymentId() == null) {
                 throw new ConflictException("Payment cannot be refunded");
             }
@@ -153,7 +212,42 @@ public class BookingService {
         booking.cancel();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         booking.getSeats().forEach(seat -> seat.release(now));
-        return BookingResponse.from(bookingRepository.saveAndFlush(booking));
+        Booking saved = bookingRepository.saveAndFlush(booking);
+        bookingEvents.cancelled(saved, "Cancelled by the customer", refundExpected);
+        return BookingResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] ticketPng(UUID userId, UUID bookingId) {
+        Booking booking = visible(userId, false, bookingId);
+        if (booking.getStatus() != BookingStatus.CONFIRMED || booking.getTicketToken() == null) {
+            throw new ConflictException("Ticket is not ready");
+        }
+        return qrCodes.png(booking.getTicketToken());
+    }
+
+    @Transactional
+    public CheckInResponse checkIn(String ticketToken) {
+        TicketClaims claims = ticketTokens.verify(ticketToken);
+        Booking booking = bookingRepository.findWithSeatsById(claims.bookingId())
+                .orElseThrow(() -> new BadRequestException("Ticket signature is not valid"));
+        if (booking.getTicketToken() == null || !booking.getTicketToken().equals(ticketToken)) {
+            throw new BadRequestException("Ticket signature is not valid");
+        }
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new ConflictException("Ticket is not ready");
+        }
+        if (booking.getCheckedInAt() != null) {
+            throw new ConflictException("already used");
+        }
+        LocalDate showDay = booking.getShowStartTime().atZoneSameInstant(INDIA).toLocalDate();
+        if (!showDay.equals(LocalDate.now(INDIA))) {
+            throw new BadRequestException("This ticket is not for today");
+        }
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        booking.checkIn(now);
+        bookingRepository.saveAndFlush(booking);
+        return new CheckInResponse(booking.getId(), now);
     }
 
     private BookingCheckout checkout(Booking booking) {

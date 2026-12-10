@@ -13,11 +13,16 @@ public class BookingExpiryJob {
 
     private final EntityManager entityManager;
     private final BookingRepository bookingRepository;
+    private final BookingEvents bookingEvents;
     private volatile Runnable afterLock;
 
-    public BookingExpiryJob(EntityManager entityManager, BookingRepository bookingRepository) {
+    public BookingExpiryJob(
+            EntityManager entityManager,
+            BookingRepository bookingRepository,
+            BookingEvents bookingEvents) {
         this.entityManager = entityManager;
         this.bookingRepository = bookingRepository;
+        this.bookingEvents = bookingEvents;
     }
 
     public void pauseAfterLockForTest(Runnable afterLock) {
@@ -50,6 +55,7 @@ public class BookingExpiryJob {
                 }
                 booking.expire();
                 booking.getSeats().forEach(seat -> seat.release(now));
+                bookingEvents.expired(booking);
             });
         }
         return ids;

@@ -35,7 +35,8 @@ public class BookingController {
             @RequestHeader("Idempotency-Key") UUID idempotencyKey,
             @Valid @RequestBody ConfirmRequest request,
             @AuthenticationPrincipal Jwt jwt) {
-        StartedBooking result = bookingService.createFromHold(CurrentUser.id(jwt), request.holdId(), idempotencyKey);
+        StartedBooking result = bookingService.createFromHold(
+                CurrentUser.id(jwt), jwt.getClaimAsString("email"), request.holdId(), idempotencyKey);
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status).body(result.booking());
     }

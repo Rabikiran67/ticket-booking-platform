@@ -16,6 +16,19 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+    consumer:
+      group-id: booking-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -37,6 +50,10 @@ app:
     ttl: ${PAYMENT_TTL:PT10M}
   internal:
     api-key: ${INTERNAL_API_KEY}
+  outbox:
+    relay-delay-ms: 500
+  ticket:
+    signing-secret: ${TICKET_SIGNING_SECRET}
 
 server:
   port: 8083

@@ -15,14 +15,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class BookingWriter {
 
     private final BookingRepository bookingRepository;
+    private final BookingEvents bookingEvents;
 
-    public BookingWriter(BookingRepository bookingRepository) {
+    public BookingWriter(BookingRepository bookingRepository, BookingEvents bookingEvents) {
         this.bookingRepository = bookingRepository;
+        this.bookingEvents = bookingEvents;
     }
 
     @Transactional
-    public Booking insert(UUID userId, HoldInfo hold, UUID idempotencyKey, OffsetDateTime expiresAt) {
-        Booking booking = new Booking(userId, hold.showId(), hold.totalAmount(), idempotencyKey, expiresAt);
+    public Booking insert(
+            UUID userId,
+            String userEmail,
+            HoldInfo hold,
+            UUID idempotencyKey,
+            OffsetDateTime expiresAt,
+            ShowSnapshot show) {
+        Booking booking = new Booking(userId, userEmail, hold.showId(), hold.totalAmount(), idempotencyKey, expiresAt, show);
         for (HoldSeat seat : hold.seats()) {
             booking.addSeat(new BookingSeat(
                     booking, hold.showId(), seat.seatId(), seat.label(), seat.seatType(), seat.price()));
@@ -59,6 +67,7 @@ public class BookingWriter {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         booking.getSeats().forEach(seat -> seat.release(now));
         bookingRepository.saveAndFlush(booking);
+        bookingEvents.cancelled(booking, "Payment service was unavailable", false);
     }
 
     private static boolean mentions(Throwable exception, String text) {
