@@ -20,4 +20,11 @@ public interface BookingSeatRepository extends JpaRepository<BookingSeat, Bookin
             where s.showId = :showId and s.releasedAt is null
             """)
     List<UUID> findActiveSeatIds(@Param("showId") UUID showId);
+
+    @Query("""
+            select new com.ticketbooking.booking.booking.ActiveSeat(s.id.seatId, b.status)
+            from BookingSeat s join s.booking b
+            where s.showId = :showId and s.releasedAt is null
+            """)
+    List<ActiveSeat> findActiveSeats(@Param("showId") UUID showId);
 }

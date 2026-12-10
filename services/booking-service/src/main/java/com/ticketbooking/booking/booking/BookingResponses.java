@@ -47,4 +47,14 @@ public final class BookingResponses {
 
     public record CreatedBooking(BookingResponse booking, boolean created) {
     }
+
+    public record PaymentView(UUID paymentId, String checkoutUrl, BigDecimal amount) {
+    }
+
+    public record BookingCheckout(
+            UUID bookingId,
+            String status,
+            OffsetDateTime expiresAt,
+            PaymentView payment) {
+    }
 }

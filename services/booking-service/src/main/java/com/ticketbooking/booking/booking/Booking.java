@@ -41,6 +41,12 @@ public class Booking {
     @Column(name = "idempotency_key", nullable = false)
     private UUID idempotencyKey;
 
+    @Column(name = "expires_at")
+    private OffsetDateTime expiresAt;
+
+    @Column(name = "payment_id")
+    private UUID paymentId;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -57,13 +63,14 @@ public class Booking {
     protected Booking() {
     }
 
-    public Booking(UUID userId, UUID showId, BigDecimal totalAmount, UUID idempotencyKey) {
+    public Booking(UUID userId, UUID showId, BigDecimal totalAmount, UUID idempotencyKey, OffsetDateTime expiresAt) {
         this.id = UUID.randomUUID();
         this.userId = userId;
         this.showId = showId;
         this.totalAmount = totalAmount;
         this.idempotencyKey = idempotencyKey;
-        this.status = BookingStatus.CONFIRMED;
+        this.expiresAt = expiresAt;
+        this.status = BookingStatus.PENDING_PAYMENT;
     }
 
     @PrePersist
@@ -86,6 +93,19 @@ public class Booking {
         this.status = BookingStatus.CANCELLED;
     }
 
+    public void confirmPayment(UUID paymentId) {
+        this.status = BookingStatus.CONFIRMED;
+        this.paymentId = paymentId;
+    }
+
+    public void expire() {
+        this.status = BookingStatus.EXPIRED;
+    }
+
+    public void attachPayment(UUID paymentId) {
+        this.paymentId = paymentId;
+    }
+
     public UUID getId() {
         return id;
     }
@@ -104,6 +124,14 @@ public class Booking {
 
     public BigDecimal getTotalAmount() {
         return totalAmount;
+    }
+
+    public OffsetDateTime getExpiresAt() {
+        return expiresAt;
+    }
+
+    public UUID getPaymentId() {
+        return paymentId;
     }
 
     public OffsetDateTime getCreatedAt() {
