@@ -16,3 +16,11 @@
   --font-display: var(--font-display);
   --font-body: var(--font-body);
 }
+
+.seat-held {
+  background-image: repeating-linear-gradient(45deg, transparent, transparent 3px, var(--rule) 3px, var(--rule) 4px);
+}
+
+.seat-booked {
+  background-image: repeating-linear-gradient(-45deg, transparent, transparent 2px, var(--ink) 2px, var(--ink) 3px);
+}

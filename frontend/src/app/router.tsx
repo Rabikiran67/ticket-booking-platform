@@ -3,7 +3,8 @@ import { Layout, RequireAuth } from '@/app/layout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { ProfilePage } from '@/features/auth/ProfilePage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
-import { EventPage, ShowPlaceholderPage } from '@/features/catalog/EventPage'
+import { SeatMapPage } from '@/features/booking/SeatMapPage'
+import { EventPage } from '@/features/catalog/EventPage'
 import { HomePage } from '@/features/catalog/HomePage'
 import { NotFoundPage } from '@/features/catalog/NotFoundPage'
 import { SearchPage } from '@/features/catalog/SearchPage'
@@ -15,7 +16,7 @@ export const routes = [
       { path: '/', element: <HomePage /> },
       { path: '/events', element: <SearchPage /> },
       { path: '/events/:id', element: <EventPage /> },
-      { path: '/shows/:id', element: <ShowPlaceholderPage /> },
+      { path: '/shows/:id', element: <SeatMapPage /> },
       { path: '/login', element: <LoginPage /> },
       { path: '/register', element: <RegisterPage /> },
       {
