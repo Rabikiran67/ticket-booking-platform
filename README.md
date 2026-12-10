@@ -4,7 +4,7 @@ SeatSync is an event and movie ticket booking platform. It is a portfolio projec
 
 A customer will browse movies and live events, pick seats, hold them for a short time, pay, and receive a ticket. Behind that simple flow, separate services will own accounts, the catalog, bookings, payments, and notifications, and they will talk to each other through an API gateway, Redis, and Kafka.
 
-`user-service` and `catalog-service` run. A client can register, log in, and browse events, venues, and shows without an account. An admin token can change the catalog. Bookings are not built yet.
+`user-service`, `catalog-service`, and `booking-service` run. A client can register, log in, and browse events, venues, and shows without an account. An admin token can change the catalog. A logged-in user can hold seats and confirm a booking. Payment is not built yet.
 
 ## The problem
 
@@ -78,11 +78,11 @@ ticket-booking-platform/
 
 ## Project status
 
-Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is in progress: `catalog-service` and the Redis browse cache.
+Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is done: `catalog-service` and the Redis browse cache. Week 3 is in progress: `booking-service` holds seats in Redis and writes a confirmed booking. Payment is the next week.
 
 - [x] Week 1 — `user-service` and JWT
-- [ ] Week 2 — `catalog-service` and Redis (in progress)
-- [ ] Week 3 — Bookings with Redis seat holds
+- [x] Week 2 — `catalog-service` and Redis
+- [ ] Week 3 — Bookings with Redis seat holds (in progress)
 - [ ] Week 4 — Payments
 - [ ] Week 5 — Kafka and notifications
 - [ ] Week 6 — React frontend
@@ -109,11 +109,21 @@ That starts PostgreSQL (`tb-postgres`) and Redis (`tb-redis`).
 
 Generate a JWT secret and put it in `.env` as `JWT_SECRET`. `openssl rand -base64 48` is the command. The secret must be at least 32 bytes. Spring Boot does not read `.env` by itself, so set it in the same terminal before starting a service.
 
-Postgres init scripts run only when the data directory is empty. If `tb-postgres-data` already existed, the new `catalog_db` script does not run. Create the database without deleting the volume:
+Postgres init scripts run only when the data directory is empty. If `tb-postgres-data` already existed, a new database script does not run. Create the databases without deleting the volume:
 
 ```text
 docker exec tb-postgres psql -U postgres -c "CREATE DATABASE catalog_db"
+docker exec tb-postgres psql -U postgres -c "CREATE DATABASE booking_db"
 ```
+
+The local catalog seed used to be a versioned `V2` migration. It is now the repeatable file `R__seed_local_catalog.sql`. A database that already recorded the old `V2` seed will refuse to start, because Flyway remembers a version the files no longer have. `catalog_db` on this laptop holds only seed data. Drop it and create it again, then start catalog with the `local` profile so Flyway runs `V1`, `V2` (the overlap constraint), and the seed:
+
+```text
+docker exec tb-postgres psql -U postgres -c "DROP DATABASE catalog_db"
+docker exec tb-postgres psql -U postgres -c "CREATE DATABASE catalog_db"
+```
+
+Do not run `DROP DATABASE` in production. It deletes the venues, shows, and the Flyway history. Production migrations only move forward. A repeatable seed is for a laptop. Production data is inserted by the admin API, not by a seed file.
 
 `user-service` (port 8081):
 
@@ -130,9 +140,16 @@ $env:JWT_SECRET = "<the secret from .env>"
 mvnw.cmd -pl services/catalog-service spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
+`booking-service` (port 8083). It uses the same `JWT_SECRET` and the same Redis. Catalog must already be up, because booking asks it for the show and the seats.
+
+```text
+$env:JWT_SECRET = "<the secret from .env>"
+mvnw.cmd -pl services/booking-service spring-boot:run
+```
+
 On macOS or Linux, use `export` and `./mvnw`. The wrapper downloads Maven on first use. You do not install Maven yourself.
 
-Then open `http://localhost:8081/api/v1/ping`, `http://localhost:8082/api/v1/cities`, and `http://localhost:8082/actuator/health`. Register and login calls are in [the user-service API doc](docs/api/user-service.md). Browse and admin calls are in [the catalog-service API doc](docs/api/catalog-service.md).
+Then open `http://localhost:8081/api/v1/ping`, `http://localhost:8082/api/v1/cities`, `http://localhost:8083/actuator/health`. Register and login calls are in [the user-service API doc](docs/api/user-service.md). Browse and admin calls are in [the catalog-service API doc](docs/api/catalog-service.md). Holds and bookings are in [the booking-service API doc](docs/api/booking-service.md).
 
 The placeholders in `.env.example` are for this local PostgreSQL only: database `user_db`, user `postgres`, password `postgres`. `JWT_SECRET` in that file is empty on purpose. Replace the database password if you run anything other than this laptop database.
 
@@ -143,7 +160,9 @@ The placeholders in `.env.example` are for this local PostgreSQL only: database 
 - [Authentication](docs/architecture/authentication.md)
 - [user-service API](docs/api/user-service.md)
 - [catalog-service API](docs/api/catalog-service.md)
+- [booking-service API](docs/api/booking-service.md)
 - [Catalog data model](docs/architecture/catalog-data-model.md)
+- [Booking flow](docs/architecture/booking-flow.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Daily log](docs/daily-log/2026-12-10.md)
 - [Contributing](CONTRIBUTING.md)

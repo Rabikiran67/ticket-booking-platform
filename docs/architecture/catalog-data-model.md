@@ -67,7 +67,7 @@ erDiagram
 - `screens` — a room inside a venue. Unique on `(venue_id, name)`.
 - `seats` — one chair. Unique on `(screen_id, row_label, seat_number)`. `seat_type` is `REGULAR`, `PREMIUM`, or `RECLINER`.
 - `events` — a movie or a live event. `category` is `MOVIE`, `CONCERT`, `COMEDY`, `SPORTS`, or `THEATRE`.
-- `shows` — one screening or performance. `status` is `SCHEDULED` or `CANCELLED`. `end_time` must be after `start_time`. A new show must not overlap another `SCHEDULED` show on the same screen.
+- `shows` — one screening or performance. `status` is `SCHEDULED` or `CANCELLED`. `end_time` must be after `start_time`. A new show must not overlap another `SCHEDULED` show on the same screen. The Java count is a friendly check. `V2__prevent_overlapping_shows.sql` is the backstop: exclusion constraint `shows_no_scheduled_overlap` on the same `screen_id` and an overlapping `tstzrange(start_time, end_time, '[)')`, only while `status = 'SCHEDULED'`. A show that ends when the next one starts is allowed. A cancelled show leaves the predicate and stops blocking the screen. Two admins who both pass the count still hit the constraint, and the API returns 409.
 - `show_prices` — the price of one seat type at one show. Primary key is `(show_id, seat_type)`. `price` is `NUMERIC(10,2)`.
 
 ## Indexes
@@ -78,6 +78,7 @@ erDiagram
 | `idx_events_category` | `events(category)` | Search filtered by category. |
 | `idx_shows_event_start` | `shows(event_id, start_time)` | Shows for one event from a start time forward. |
 | `idx_shows_screen_start` | `shows(screen_id, start_time)` | Overlap check: other scheduled shows on this screen in a time window. |
+| `shows_no_scheduled_overlap` | GiST on `screen_id` and `tstzrange(start_time, end_time, '[)')` where `status = 'SCHEDULED'` | Refuses a second scheduled show on that screen for an overlapping time. Needs the `btree_gist` extension. |
 
 An index is a sorted side structure. PostgreSQL can jump to the matching rows instead of reading the whole table. It costs space and makes writes a little slower. These four match the filters we actually run. Check one with `EXPLAIN ANALYZE` before adding more.
 

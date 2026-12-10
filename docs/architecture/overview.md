@@ -1,6 +1,6 @@
 # Architecture overview
 
-Status: `user-service` and `catalog-service` are running. The gateway, bookings, payments, and notifications on this page are still the plan. The catalog tables are drawn in [catalog-data-model](catalog-data-model.md).
+Status: `user-service`, `catalog-service`, and `booking-service` are running. The gateway, payments, and notifications on this page are still the plan. The catalog tables are drawn in [catalog-data-model](catalog-data-model.md). The hold and confirm path that runs today is drawn in [booking-flow](booking-flow.md).
 
 How a client registers, logs in, and calls `/api/v1/users/me` is drawn in [authentication](authentication.md).
 
@@ -21,7 +21,7 @@ Each service owns one job:
 
 Durable data lives in PostgreSQL. Users, the catalog, bookings, and payments each have their own database, so one service does not read or write another service's tables. The notification service is planned to react to events. It does not own the booking record.
 
-Redis has two planned jobs. The important one is the seat hold: when a customer picks seats, `booking-service` stores that hold in Redis with a 10 minute expiry. Redis is also the cache.
+Redis has two jobs. `booking-service` stores a seat hold with a 10 minute expiry. `catalog-service` uses Redis as a browse cache. The hold is the one that must stay correct under a crowd.
 
 Kafka carries events between services. A confirmed booking is a fact other services can hear. `notification-service` will listen and send the ticket. Services will not send email by reaching into each other's code.
 
@@ -69,15 +69,15 @@ The arrows are the plan. The gateway is the only HTTP door for the browser. `not
 
 ## Booking flow
 
-This is the path that has to stay correct under a crowd.
+This is the path that has to stay correct under a crowd. The steps that run today are in [booking-flow](booking-flow.md): hold, then confirm, which writes `CONFIRMED` with no payment yet. The list below is the full product path, including payment and the ticket, which are later weeks.
 
 1. The customer picks seats for a show.
 2. `booking-service` writes a hold in Redis. The hold belongs to that customer and expires after 10 minutes. While the hold exists, another customer cannot take those seats.
-3. The customer pays through `payment-service`.
-4. If payment succeeds in time, `booking-service` writes a confirmed booking to PostgreSQL and removes the Redis hold. The seat is sold.
+3. The customer pays through `payment-service`. Until that service exists, confirm writes the booking directly.
+4. If payment succeeds in time, `booking-service` writes a confirmed booking to PostgreSQL and removes the Redis hold. The seat is sold. A partial unique index on the seat is the backstop if Redis is wrong.
 5. `booking-service` publishes a "booking confirmed" event to Kafka. `notification-service` consumes it and sends the ticket.
 
-If payment never finishes, the Redis key expires at 10 minutes. The seats return to the pool. There is no confirmed booking, so there is nothing to send.
+If the hold expires before confirm, the Redis key disappears. The seats return to the pool. There is no confirmed booking, so there is nothing to send.
 
 The sequence below is the same story. The arrow from payment back to booking shows the order of steps. Whether that step is an HTTP call or a Kafka event will be decided when payments are built, and that choice will get its own ADR.
 
