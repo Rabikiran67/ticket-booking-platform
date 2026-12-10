@@ -4,7 +4,7 @@ SeatSync is an event and movie ticket booking platform. It is a portfolio projec
 
 A customer will browse movies and live events, pick seats, hold them for a short time, pay, and receive a ticket. Behind that simple flow, separate services will own accounts, the catalog, bookings, payments, and notifications, and they will talk to each other through an API gateway, Redis, and Kafka.
 
-`user-service` runs. A client can register, log in, receive a JWT, and call a protected endpoint with it. The other services are not built yet.
+`user-service` and `catalog-service` run. A client can register, log in, and browse events, venues, and shows without an account. An admin token can change the catalog. Bookings are not built yet.
 
 ## The problem
 
@@ -78,18 +78,23 @@ ticket-booking-platform/
 
 ## Project status
 
-Week 1 is the skeleton. Week 2 is in place: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Refresh tokens and the other services are still ahead.
+Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is in progress: `catalog-service` and the Redis browse cache.
 
-- [x] Week 1 — Repository setup and documentation
-- [x] Week 2 — `user-service`: sign up, log in, JWT, and role checks
-- [ ] Week 3 — `catalog-service`: movies, events, venues, and shows
-- [ ] Week 4 — Bookings with Redis seat holds
-- [ ] Week 5 — Payments
-- [ ] Week 6 — Kafka and notifications
-- [ ] Week 7 — React frontend
-- [ ] Week 8 — WebSocket seat map and QR tickets
-- [ ] Week 9 — Plain-English AI search
-- [ ] Week 10 — Docker, Kubernetes, GitHub Actions, AWS, and the load test
+- [x] Week 1 — `user-service` and JWT
+- [ ] Week 2 — `catalog-service` and Redis (in progress)
+- [ ] Week 3 — Bookings with Redis seat holds
+- [ ] Week 4 — Payments
+- [ ] Week 5 — Kafka and notifications
+- [ ] Week 6 — React frontend
+- [ ] Week 7 — WebSocket seat map and QR tickets
+- [ ] Week 8 — Plain-English AI search
+- [ ] Week 9 — Docker, Kubernetes, GitHub Actions, AWS, and the load test
+
+### Later / backlog
+
+- Refresh tokens
+- Login with Google (OAuth2)
+- RS256 and a public-key endpoint (JWKS), checked at the API gateway
 
 ## Run locally
 
@@ -100,7 +105,17 @@ copy .env.example .env
 docker compose --env-file .env -f infra/docker/docker-compose.yml up -d
 ```
 
-Generate a JWT secret and put it in `.env` as `JWT_SECRET`. `openssl rand -base64 48` is the command. The secret must be at least 32 bytes. Spring Boot does not read `.env` by itself, so set it in the same terminal before starting the service:
+That starts PostgreSQL (`tb-postgres`) and Redis (`tb-redis`).
+
+Generate a JWT secret and put it in `.env` as `JWT_SECRET`. `openssl rand -base64 48` is the command. The secret must be at least 32 bytes. Spring Boot does not read `.env` by itself, so set it in the same terminal before starting a service.
+
+Postgres init scripts run only when the data directory is empty. If `tb-postgres-data` already existed, the new `catalog_db` script does not run. Create the database without deleting the volume:
+
+```text
+docker exec tb-postgres psql -U postgres -c "CREATE DATABASE catalog_db"
+```
+
+`user-service` (port 8081):
 
 ```text
 $env:JWT_SECRET = "<the secret from .env>"
@@ -108,9 +123,16 @@ $env:JWT_EXPIRY = "PT15M"
 mvnw.cmd -pl services/user-service spring-boot:run
 ```
 
-On macOS or Linux, use `export JWT_SECRET=...` and `./mvnw` instead of `mvnw.cmd`. The wrapper downloads Maven on first use. You do not install Maven yourself.
+`catalog-service` (port 8082). The `local` profile loads the seed data. Catalog reads the same `JWT_SECRET` and does not issue tokens.
 
-Then open `http://localhost:8081/api/v1/ping` and `http://localhost:8081/actuator/health`. Register and login calls are in [the user-service API doc](docs/api/user-service.md).
+```text
+$env:JWT_SECRET = "<the secret from .env>"
+mvnw.cmd -pl services/catalog-service spring-boot:run "-Dspring-boot.run.profiles=local"
+```
+
+On macOS or Linux, use `export` and `./mvnw`. The wrapper downloads Maven on first use. You do not install Maven yourself.
+
+Then open `http://localhost:8081/api/v1/ping`, `http://localhost:8082/api/v1/cities`, and `http://localhost:8082/actuator/health`. Register and login calls are in [the user-service API doc](docs/api/user-service.md). Browse and admin calls are in [the catalog-service API doc](docs/api/catalog-service.md).
 
 The placeholders in `.env.example` are for this local PostgreSQL only: database `user_db`, user `postgres`, password `postgres`. `JWT_SECRET` in that file is empty on purpose. Replace the database password if you run anything other than this laptop database.
 
@@ -120,6 +142,8 @@ The placeholders in `.env.example` are for this local PostgreSQL only: database 
 - [Architecture overview](docs/architecture/overview.md)
 - [Authentication](docs/architecture/authentication.md)
 - [user-service API](docs/api/user-service.md)
+- [catalog-service API](docs/api/catalog-service.md)
+- [Catalog data model](docs/architecture/catalog-data-model.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Daily log](docs/daily-log/2026-12-10.md)
 - [Contributing](CONTRIBUTING.md)
