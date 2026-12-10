@@ -20,3 +20,5 @@ ADRs in this folder are numbered and kept. When a decision changes, we add a new
 | [0000](0000-adr-template.md) | ADR template | Template |
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [0002](0002-monorepo-with-microservices.md) | Monorepo for services and the frontend | Accepted |
+| [0003](0003-maven-multi-module-and-spring-boot-4.md) | Maven multi-module build on Spring Boot 4.1 and Java 21 | Accepted |
+| [0004](0004-database-per-service-with-flyway.md) | One database per service, changed only by Flyway | Accepted |
