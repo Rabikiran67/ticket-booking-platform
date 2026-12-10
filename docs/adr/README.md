@@ -23,3 +23,5 @@ ADRs in this folder are numbered and kept. When a decision changes, we add a new
 | [0003](0003-maven-multi-module-and-spring-boot-4.md) | Maven multi-module build on Spring Boot 4.1 and Java 21 | Accepted |
 | [0004](0004-database-per-service-with-flyway.md) | One database per service, changed only by Flyway | Accepted |
 | [0005](0005-stateless-jwt-authentication.md) | Stateless JWT authentication | Accepted |
+| [0006](0006-redis-cache-aside-for-catalog.md) | Redis cache-aside for the catalog | Accepted |
+| [0007](0007-shared-jwt-validation-across-services.md) | Shared JWT validation across services | Accepted |

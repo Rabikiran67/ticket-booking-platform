@@ -10,6 +10,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - tb-postgres-data:/var/lib/postgresql/data
+      # Runs only when the data volume is created for the first time.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
@@ -17,5 +19,20 @@ services:
       retries: 10
       start_period: 10s
 
+  redis:
+    image: redis:8.12.2
+    container_name: tb-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - tb-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
 volumes:
   tb-postgres-data:
+  tb-redis-data:

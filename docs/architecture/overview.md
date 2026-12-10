@@ -1,6 +1,6 @@
 # Architecture overview
 
-Status: `user-service` is running, including sign up and login. The other services on this page are still the plan.
+Status: `user-service` and `catalog-service` are running. The gateway, bookings, payments, and notifications on this page are still the plan. The catalog tables are drawn in [catalog-data-model](catalog-data-model.md).
 
 How a client registers, logs in, and calls `/api/v1/users/me` is drawn in [authentication](authentication.md).
 
