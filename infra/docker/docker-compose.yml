@@ -22,6 +22,8 @@ services:
   redis:
     image: redis:8.12.2
     container_name: tb-redis
+    # Ex: keyevent notifications when a key expires. The hold listener uses that.
+    command: ["redis-server", "--notify-keyspace-events", "Ex"]
     ports:
       - "6379:6379"
     volumes:
