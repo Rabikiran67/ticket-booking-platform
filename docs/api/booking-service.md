@@ -4,7 +4,7 @@ Base URL when the service runs locally: `http://localhost:8083`.
 
 Successful JSON uses `application/json`. Errors use `application/problem+json` ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `ProblemDetail`). A validation error adds an `errors` array of `{field, message}`. A seat conflict adds `takenSeatIds`.
 
-Availability is public. Every other endpoint needs `Authorization: Bearer <accessToken>` from `user-service`. Booking checks the signature and the issuer `ticket-booking/user-service`. The user id is the `sub` claim. Booking does not call user-service.
+Availability is public. Watching seats over WebSocket is public. Every other endpoint needs `Authorization: Bearer <accessToken>` from `user-service`. Booking checks the signature and the issuer `ticket-booking/user-service`. The user id is the `sub` claim. Booking does not call user-service.
 
 Catalog must be running. Booking calls it at `CATALOG_BASE_URL` (default `http://localhost:8082`). If catalog is down or slower than the timeout, the call is 503 `Catalog is unavailable`. Payment-service must be running at `PAYMENT_BASE_URL` (default `http://localhost:8084`). If it is down when a booking is created, the call is 503 `Payment service is unavailable` and the seats are released.
 
@@ -163,3 +163,13 @@ A second scan is 409 `already used`. A changed payload or a bad signature is 400
 ```text
 curl.exe -s -X POST http://localhost:8083/api/v1/tickets/check-in -H "Authorization: Bearer <admin-token>" -H "Content-Type: application/json" --data-binary "@check-in.json"
 ```
+
+## WebSocket /ws
+
+Public and read-only. Connect with STOMP to `ws://localhost:8083/ws` and subscribe to `/topic/shows/{showId}/seats`. Send frames are dropped. The browser origin must be in `app.realtime.allowed-origins`.
+
+```json
+{"showId":"...","changes":[{"seatId":"...","status":"HELD"}],"occurredAt":"2026-12-11T00:10:00Z"}
+```
+
+`status` is `AVAILABLE`, `HELD`, or `BOOKED`. The message is a hint. `GET /availability` is the truth. See [ADR 0016](../adr/0016-live-seat-updates-websocket-stomp.md).
