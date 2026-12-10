@@ -107,6 +107,9 @@ function ShellFrame({ children }: { children: ReactNode }) {
             </Button>
             {token ? (
               <>
+                <NavLink to="/bookings" className="px-2 text-sm">
+                  Bookings
+                </NavLink>
                 <NavLink to="/me" className="px-2 text-sm">
                   Account
                 </NavLink>
