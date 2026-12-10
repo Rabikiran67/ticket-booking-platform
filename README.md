@@ -4,7 +4,7 @@ SeatSync is an event and movie ticket booking platform. It is a portfolio projec
 
 A customer will browse movies and live events, pick seats, hold them for a short time, pay, and receive a ticket. Behind that simple flow, separate services will own accounts, the catalog, bookings, payments, and notifications, and they will talk to each other through an API gateway, Redis, and Kafka.
 
-Nothing in this repository runs yet. This is the skeleton and the written plan. Application code starts in later weeks.
+`user-service` runs. It starts, migrates its own PostgreSQL database, and answers `GET /api/v1/ping`. Sign up, log in, and the other services are not built yet.
 
 ## The problem
 
@@ -30,7 +30,7 @@ SeatSync is designed so that a chosen seat is held for one customer before anyon
 
 | Area | Choice |
 | --- | --- |
-| Language and framework | Java 21, Spring Boot 3 |
+| Language and framework | Java 21, Spring Boot 4.1 |
 | Services | `api-gateway`, `user-service`, `catalog-service`, `booking-service`, `payment-service`, `notification-service` |
 | Database | PostgreSQL |
 | Seat holds and cache | Redis |
@@ -78,10 +78,10 @@ ticket-booking-platform/
 
 ## Project status
 
-Week 1 is the skeleton you are reading. Later weeks add one real slice at a time.
+Week 1 is the skeleton. Week 2 has started: `user-service` boots against PostgreSQL and is tested. Sign up, log in, and JWT are still ahead.
 
 - [x] Week 1 — Repository setup and documentation
-- [ ] Week 2 — `user-service`: sign up, log in, and JWT
+- [ ] Week 2 — `user-service`: foundation is in place. Sign up, log in, and JWT are not built yet.
 - [ ] Week 3 — `catalog-service`: movies, events, venues, and shows
 - [ ] Week 4 — Bookings with Redis seat holds
 - [ ] Week 5 — Payments
@@ -90,6 +90,22 @@ Week 1 is the skeleton you are reading. Later weeks add one real slice at a time
 - [ ] Week 8 — WebSocket seat map and QR tickets
 - [ ] Week 9 — Plain-English AI search
 - [ ] Week 10 — Docker, Kubernetes, GitHub Actions, AWS, and the load test
+
+## Run locally
+
+Docker Desktop must be running. Copy the env template once. `.env` is gitignored, so the copy stays on your machine.
+
+```text
+copy .env.example .env
+docker compose --env-file .env -f infra/docker/docker-compose.yml up -d
+mvnw.cmd -pl services/user-service spring-boot:run
+```
+
+On macOS or Linux, use `./mvnw` instead of `mvnw.cmd`. The wrapper downloads Maven on first use. You do not install Maven yourself.
+
+Then open `http://localhost:8081/api/v1/ping` and `http://localhost:8081/actuator/health`.
+
+The placeholders in `.env.example` are for this local PostgreSQL only: database `user_db`, user `postgres`, password `postgres`. Replace them if you run anything other than this laptop database.
 
 ## Documentation
 
