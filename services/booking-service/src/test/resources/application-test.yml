@@ -1,0 +1,6 @@
+app:
+  jwt:
+    secret: test-only-secret-must-be-32-bytes-min
+    issuer: ticket-booking/user-service
+  hold:
+    ttl: PT10M
