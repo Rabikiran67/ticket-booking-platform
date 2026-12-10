@@ -20,10 +20,12 @@
     <description>Event and movie ticket booking platform</description>
 
     <modules>
+        <module>libs/event-contracts</module>
         <module>services/user-service</module>
         <module>services/catalog-service</module>
         <module>services/booking-service</module>
         <module>services/payment-service</module>
+        <module>services/notification-service</module>
     </modules>
 
     <properties>
