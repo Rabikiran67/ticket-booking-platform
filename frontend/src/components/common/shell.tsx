@@ -46,7 +46,7 @@ export function useCity() {
 
 function ShellFrame({ children }: { children: ReactNode }) {
   const { city, choose, cities } = useCity()
-  const { token, logout } = useSession()
+  const { token, claims, logout } = useSession()
   const navigate = useNavigate()
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
 
@@ -113,6 +113,11 @@ function ShellFrame({ children }: { children: ReactNode }) {
                 <NavLink to="/me" className="px-2 text-sm">
                   Account
                 </NavLink>
+                {claims?.roles.some((role) => role === 'ADMIN' || role === 'ROLE_ADMIN') ? (
+                  <NavLink to="/admin/check-in" className="px-2 text-sm">
+                    Check in
+                  </NavLink>
+                ) : null}
                 <Button
                   type="button"
                   onClick={() => {

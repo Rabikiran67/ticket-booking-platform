@@ -1,10 +1,11 @@
 import { createBrowserRouter } from 'react-router'
-import { Layout, RequireAuth } from '@/app/layout'
+import { Layout, RequireAdmin, RequireAuth } from '@/app/layout'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { ProfilePage } from '@/features/auth/ProfilePage'
 import { RegisterPage } from '@/features/auth/RegisterPage'
 import { BookingDetailPage } from '@/features/booking/BookingDetailPage'
 import { BookingsPage } from '@/features/booking/BookingsPage'
+import { CheckInPage } from '@/features/booking/CheckInPage'
 import { CheckoutPage } from '@/features/booking/CheckoutPage'
 import { PayPage } from '@/features/booking/PayPage'
 import { SeatMapPage } from '@/features/booking/SeatMapPage'
@@ -33,6 +34,10 @@ export const routes = [
           { path: '/bookings', element: <BookingsPage /> },
           { path: '/bookings/:id/status', element: <StatusPage /> },
           { path: '/bookings/:id', element: <BookingDetailPage /> },
+          {
+            element: <RequireAdmin />,
+            children: [{ path: '/admin/check-in', element: <CheckInPage /> }],
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

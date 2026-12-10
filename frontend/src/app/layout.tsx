@@ -12,6 +12,13 @@ export function RequireAuth() {
   return <Outlet />
 }
 
+export function RequireAdmin() {
+  const { claims } = useSession()
+  const admin = claims?.roles.some((role) => role === 'ADMIN' || role === 'ROLE_ADMIN')
+  if (!admin) return <Navigate to="/" replace />
+  return <Outlet />
+}
+
 export function Layout() {
   return (
     <Shell>
