@@ -1,0 +1,17 @@
+package com.ticketbooking.booking.catalog;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+public record CatalogShow(
+        UUID id,
+        OffsetDateTime startTime,
+        OffsetDateTime endTime,
+        String status,
+        List<Price> prices) {
+
+    public record Price(String seatType, BigDecimal price) {
+    }
+}
