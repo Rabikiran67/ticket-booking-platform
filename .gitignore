@@ -17,7 +17,8 @@ release.properties
 dependency-reduced-pom.xml
 buildNumber.properties
 .mvn/timing.properties
-.mvn/wrapper/maven-wrapper.jar
+# The wrapper scripts in .mvn/ are committed. *.jar above would hide the wrapper jar.
+!.mvn/wrapper/maven-wrapper.jar
 
 # Node
 node_modules/
