@@ -37,11 +37,14 @@ Public. Paged search. Not cached.
 | `city` | Only events that have an upcoming `SCHEDULED` show in that city. |
 | `category` | `MOVIE`, `CONCERT`, `COMEDY`, `SPORTS`, or `THEATRE`. |
 | `date` | `YYYY-MM-DD` in UTC. Only events with an upcoming show that starts on that day. |
+| `dateFrom` / `dateTo` | UTC days. Upcoming shows whose start falls in that inclusive range. `date` still works on its own. |
+| `maxPrice` | Events with an upcoming `SCHEDULED` show whose cheapest seat price is at most this amount. |
+| `language` | Case-insensitive match on the event language, for example `Hindi`. |
 | `q` | Case-insensitive match on the title. |
 | `page` | Zero-based. Default 0. |
 | `size` | Default 20. Maximum 100. |
 
-If `city` or `date` is set, an event with no matching upcoming show is left out. If neither is set, events are listed even when they have no shows.
+If `city`, `date`, `dateFrom`, `dateTo`, or `maxPrice` is set, an event with no matching upcoming show is left out. Language and `q` filter the event row itself. If none of the show filters are set, events are listed even when they have no shows.
 
 Each item is `{id, title, category, language, durationMinutes, posterUrl}`. Age rating and description are on the event details endpoint.
 

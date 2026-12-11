@@ -5,6 +5,7 @@ import com.ticketbooking.catalog.common.PageResponse;
 import com.ticketbooking.catalog.event.EventResponses.EventDetails;
 import com.ticketbooking.catalog.event.EventResponses.EventSummary;
 import java.time.LocalDate;
+import java.math.BigDecimal;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -20,10 +21,23 @@ public class EventQueryService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<EventSummary> search(String city, EventCategory category, LocalDate date, String q, Pageable pageable) {
+    public PageResponse<EventSummary> search(EventSearch criteria, Pageable pageable) {
         return PageResponse.from(eventRepository
-                .findAll(EventSpecifications.search(city, category, date, q), pageable)
+                .findAll(EventSpecifications.search(criteria), pageable)
                 .map(EventSummary::from));
+    }
+
+    public PageResponse<EventSummary> search(
+            String city,
+            EventCategory category,
+            LocalDate date,
+            LocalDate dateFrom,
+            LocalDate dateTo,
+            BigDecimal maxPrice,
+            String language,
+            String q,
+            Pageable pageable) {
+        return search(new EventSearch(city, category, date, dateFrom, dateTo, maxPrice, language, q, java.util.List.of()), pageable);
     }
 
     @Cacheable(cacheNames = "event", key = "#id")

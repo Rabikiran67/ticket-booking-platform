@@ -5,6 +5,7 @@ import com.ticketbooking.catalog.event.EventResponses.EventDetails;
 import com.ticketbooking.catalog.event.EventResponses.EventSummary;
 import com.ticketbooking.catalog.show.ShowQueryService;
 import com.ticketbooking.catalog.show.ShowResponses.EventShowsResponse;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.springframework.data.domain.Pageable;
@@ -33,9 +34,13 @@ public class EventController {
             @RequestParam(required = false) String city,
             @RequestParam(required = false) EventCategory category,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @RequestParam(required = false) String language,
             @RequestParam(required = false) String q,
             @PageableDefault(size = 20) Pageable pageable) {
-        return eventQueryService.search(city, category, date, q, pageable);
+        return eventQueryService.search(city, category, date, dateFrom, dateTo, maxPrice, language, q, pageable);
     }
 
     @GetMapping("/{id}")

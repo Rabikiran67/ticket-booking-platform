@@ -20,6 +20,10 @@
           { "name": "city", "in": "query", "schema": { "type": "string" } },
           { "name": "category", "in": "query", "schema": { "type": "string" } },
           { "name": "date", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "dateFrom", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "dateTo", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "maxPrice", "in": "query", "schema": { "type": "number" } },
+          { "name": "language", "in": "query", "schema": { "type": "string" } },
           { "name": "q", "in": "query", "schema": { "type": "string" } },
           { "name": "page", "in": "query", "schema": { "type": "integer" } },
           { "name": "size", "in": "query", "schema": { "type": "integer" } }

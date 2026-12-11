@@ -1,6 +1,7 @@
 package com.ticketbooking.catalog.event;
 
 import com.ticketbooking.catalog.show.Show;
+import com.ticketbooking.catalog.show.ShowPrice;
 import com.ticketbooking.catalog.show.ShowStatus;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
@@ -9,8 +10,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.springframework.data.jpa.domain.Specification;
 
 public final class EventSpecifications {
@@ -19,16 +22,35 @@ public final class EventSpecifications {
     }
 
     public static Specification<Event> search(String city, EventCategory category, LocalDate date, String q) {
+        return search(EventSearch.of(city, category, date, q));
+    }
+
+    public static Specification<Event> search(EventSearch criteria) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
-            if (q != null && !q.isBlank()) {
-                String pattern = "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
+            if (criteria.q() != null && !criteria.q().isBlank()) {
+                String pattern = "%" + criteria.q().trim().toLowerCase(Locale.ROOT) + "%";
                 predicates.add(cb.like(cb.lower(root.get("title")), pattern));
             }
-            if (category != null) {
-                predicates.add(cb.equal(root.get("category"), category));
+            Set<EventCategory> categories = new LinkedHashSet<>();
+            if (criteria.category() != null) {
+                categories.add(criteria.category());
             }
-            boolean limitToShows = (city != null && !city.isBlank()) || date != null;
+            categories.addAll(criteria.categories());
+            if (categories.size() == 1) {
+                predicates.add(cb.equal(root.get("category"), categories.iterator().next()));
+            } else if (categories.size() > 1) {
+                predicates.add(root.get("category").in(categories));
+            }
+            if (criteria.language() != null && !criteria.language().isBlank()) {
+                predicates.add(cb.equal(
+                        cb.lower(root.get("language")), criteria.language().trim().toLowerCase(Locale.ROOT)));
+            }
+            boolean limitToShows = hasText(criteria.city())
+                    || criteria.date() != null
+                    || criteria.dateFrom() != null
+                    || criteria.dateTo() != null
+                    || criteria.maxPrice() != null;
             if (limitToShows) {
                 Subquery<Integer> shows = query.subquery(Integer.class);
                 Root<Show> show = shows.from(Show.class);
@@ -36,15 +58,31 @@ public final class EventSpecifications {
                 showPredicates.add(cb.equal(show.get("event"), root));
                 showPredicates.add(cb.equal(show.get("status"), ShowStatus.SCHEDULED));
                 showPredicates.add(cb.greaterThan(show.get("startTime"), OffsetDateTime.now(ZoneOffset.UTC)));
-                if (city != null && !city.isBlank()) {
+                if (hasText(criteria.city())) {
                     showPredicates.add(cb.equal(
                             cb.lower(show.get("screen").get("venue").get("city")),
-                            city.trim().toLowerCase(Locale.ROOT)));
+                            criteria.city().trim().toLowerCase(Locale.ROOT)));
                 }
-                if (date != null) {
-                    OffsetDateTime dayStart = date.atStartOfDay().atOffset(ZoneOffset.UTC);
+                if (criteria.date() != null) {
+                    OffsetDateTime dayStart = criteria.date().atStartOfDay().atOffset(ZoneOffset.UTC);
                     showPredicates.add(cb.greaterThanOrEqualTo(show.get("startTime"), dayStart));
                     showPredicates.add(cb.lessThan(show.get("startTime"), dayStart.plusDays(1)));
+                }
+                if (criteria.dateFrom() != null) {
+                    showPredicates.add(cb.greaterThanOrEqualTo(
+                            show.get("startTime"), criteria.dateFrom().atStartOfDay().atOffset(ZoneOffset.UTC)));
+                }
+                if (criteria.dateTo() != null) {
+                    OffsetDateTime end = criteria.dateTo().plusDays(1).atStartOfDay().atOffset(ZoneOffset.UTC);
+                    showPredicates.add(cb.lessThan(show.get("startTime"), end));
+                }
+                if (criteria.maxPrice() != null) {
+                    Subquery<Integer> cheap = query.subquery(Integer.class);
+                    Root<ShowPrice> price = cheap.from(ShowPrice.class);
+                    cheap.select(cb.literal(1)).where(
+                            cb.equal(price.get("show"), show),
+                            cb.lessThanOrEqualTo(price.get("price"), criteria.maxPrice()));
+                    showPredicates.add(cb.exists(cheap));
                 }
                 shows.select(cb.literal(1)).where(showPredicates.toArray(Predicate[]::new));
                 predicates.add(cb.exists(shows));
@@ -57,5 +95,9 @@ public final class EventSpecifications {
             }
             return cb.and(predicates.toArray(Predicate[]::new));
         };
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
     }
 }
