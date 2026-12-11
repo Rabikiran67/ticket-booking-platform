@@ -112,7 +112,7 @@ curl.exe -s http://localhost:8083/api/v1/bookings/<booking-id> -H "Authorization
 
 The owner only. An admin who is not the owner gets 404, same as a stranger. The show must not have started (catalog `startTime`). After start, 400 `The show has already started`. Already cancelled or expired is 409 `Booking is already cancelled`. A concurrent update that loses `@Version` is 409 `The booking changed while you were updating it`.
 
-A `CONFIRMED` booking asks payment-service to refund before the seats are released. A `PENDING_PAYMENT` booking does not refund yet. If the customer pays after the cancel, the payment-result handler refunds instead of confirming.
+A `CONFIRMED` booking asks payment-service to refund before the seats are released. A `PENDING_PAYMENT` booking does not refund yet. If a `PaymentSucceeded` event arrives after the cancel, booking refunds instead of confirming.
 
 Success is 200 and the booking with `status` `CANCELLED`. Seat rows get `released_at`, so availability shows `AVAILABLE`.
 
@@ -130,16 +130,36 @@ curl.exe -s -X POST http://localhost:8083/api/v1/bookings/<booking-id>/cancel -H
 | 400 | Validation, missing header, show already started |
 | 401 | Missing or bad token |
 | 404 | Unknown show, someone else's booking or hold |
-| 409 | Seat taken, seat already booked, show not scheduled, already cancelled, version conflict |
+| 409 | Seat taken, seat already booked, show not scheduled, already cancelled, ticket not ready, ticket already used, version conflict |
 | 410 | Hold expired or missing when the owner asks for it |
 | 503 | Catalog, Redis, or payment-service cannot be used right now |
 
-## POST /internal/bookings/{id}/payment-result
+Payment results are not an HTTP route. Booking consumes `payment.events`. See [events](../architecture/events.md).
 
-Called by payment-service only. Header `X-Internal-Api-Key`. Body `{ "paymentId": "...", "status": "SUCCEEDED" }` or `"FAILED"`. Success is 204.
+## GET /api/v1/bookings/{id}/ticket.png
 
-`SUCCEEDED` on `PENDING_PAYMENT` sets `CONFIRMED`. `FAILED` on `PENDING_PAYMENT` sets `CANCELLED` and releases the seats. The same result again is a no-op. `SUCCEEDED` when the booking is already `EXPIRED` or `CANCELLED` does not confirm. Booking calls payment-service to refund. A wrong key is 401 `Invalid internal API key`.
+The owner only, and only when the booking is `CONFIRMED`. Anyone else gets 404 `Booking not found`. A booking that is not confirmed is 409 `Ticket is not ready`. The body is a PNG QR code of the signed ticket token stored when the booking was confirmed. The decision is [ADR 0014](../adr/0014-signed-qr-tickets.md).
 
 ```text
-curl.exe -s -o NUL -w "%{http_code}" -X POST http://localhost:8083/internal/bookings/<booking-id>/payment-result -H "X-Internal-Api-Key: <internal-key>" -H "Content-Type: application/json" --data-binary "@payment-result.json"
+curl.exe -s -o ticket.png http://localhost:8083/api/v1/bookings/<booking-id>/ticket.png -H "Authorization: Bearer <token>"
+```
+
+## POST /api/v1/tickets/check-in
+
+Venue staff, represented by a token whose `roles` contain `ADMIN`. Body:
+
+```json
+{"ticketToken":"<signed token>"}
+```
+
+A valid token for a `CONFIRMED` booking whose show is today in Asia/Kolkata returns 200:
+
+```json
+{"bookingId":"...","checkedInAt":"..."}
+```
+
+A second scan is 409 `already used`. A changed payload or a bad signature is 400 `Ticket signature is not valid`. A show that is not today is 400 `This ticket is not for today`. A token that verifies but whose booking is not `CONFIRMED` is 409 `Ticket is not ready`.
+
+```text
+curl.exe -s -X POST http://localhost:8083/api/v1/tickets/check-in -H "Authorization: Bearer <admin-token>" -H "Content-Type: application/json" --data-binary "@check-in.json"
 ```

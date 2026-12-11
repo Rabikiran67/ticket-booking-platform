@@ -24,8 +24,7 @@ Booking and payment are different services with different databases. One databas
 - If payment-service cannot be reached, booking marks the row `CANCELLED`, releases the seats, and returns 503.
 - The gateway sits behind `PaymentGateway` (`createOrder`, `requestRefund`). `MockPaymentGateway` is the default. A later `RazorpayTestGateway` can implement the same interface. The rest of the service does not change.
 - The mock does not write our tables. `POST /mock-gateway/orders/{gatewayOrderId}/pay` waits 1 to 2 seconds and then POSTs a webhook. The webhook body is signed with HMAC-SHA256 in `X-Signature`, using `PAYMENT_WEBHOOK_SECRET`. A bad or missing signature is 401. `processed_webhook_events.event_id` is the primary key, so the same event is applied once.
-- A `payment.succeeded` webhook moves the payment to `SUCCEEDED` and then calls `POST /internal/bookings/{bookingId}/payment-result`. `payment.failed` moves it to `FAILED`. Booking confirms, or cancels and releases the seats.
-- That HTTP call uses Spring Framework 7 `@Retryable` (`org.springframework.resilience.annotation.Retryable`, turned on with `@EnableResilientMethods`) with exponential backoff. If it still fails, `booking_notified` stays false and a `@Scheduled` job tries again. Step 7 replaces this call with Kafka and a transactional outbox. An outbox row is written in the same database transaction as the payment update, so a crash cannot lose the "please tell booking" fact. HTTP can lose it in the gap between our commit and the other service's commit.
+- A `payment.succeeded` webhook moves the payment to `SUCCEEDED` and writes `PaymentSucceeded` to `outbox_events` in that same transaction. `payment.failed` writes `PaymentFailed`. The relay publishes `payment.events`. Booking confirms, or cancels and releases the seats. The earlier HTTP callback and `booking_notified` column were removed. See [ADR 0012](0012-kafka-with-transactional-outbox.md).
 - If the webhook says succeeded but the booking is already `EXPIRED` or `CANCELLED`, booking does not confirm. It asks payment-service to refund. That refund is the compensating action.
 - Amounts are stored as `amount_minor` (paise) and `currency` (`INR`). Rupees exist only at the edge, as `BigDecimal`.
 
@@ -34,8 +33,8 @@ Booking and payment are different services with different databases. One databas
 - The seat cannot be sold twice while the customer is paying, because the booking row is inserted before payment starts.
 - A late success after expiry does not confirm a dead booking. The customer is refunded instead.
 - The mock gateway can be swapped for a provider's test mode without rewriting booking.
-- The notify call can still be lost if this process dies after the payment commit and before the row is marked notified, until the scheduled job runs. The outbox in Step 7 removes that gap.
-- Refund and the booking update are not one transaction. A refund that fails while booking is cancelling rolls the cancel back, so the next payment-result or cancel tries again.
+- The outbox row is in the same commit as the payment status, so a crash after commit does not lose the event. The relay publishes it when Kafka is back.
+- Refund and the booking update are not one transaction. A refund that fails while booking is cancelling rolls the cancel back, so the next event or cancel tries again.
 
 ## Alternatives considered
 

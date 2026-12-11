@@ -1,6 +1,6 @@
 # booking-service
 
-Holds seats for 10 minutes, then writes `PENDING_PAYMENT` and asks payment-service to take the money. Two customers do not get the same seat. `CONFIRMED` happens only after a successful payment-result.
+Holds seats for 10 minutes, then writes `PENDING_PAYMENT` and asks payment-service to take the money. Two customers do not get the same seat. `CONFIRMED` happens when a `PaymentSucceeded` event arrives while the booking is still pending.
 
 Package root: `com.ticketbooking.booking`. Port `8083`. Database `booking_db`. Redis is the same `tb-redis` catalog uses.
 
@@ -8,6 +8,9 @@ Package root: `com.ticketbooking.booking`. Port `8083`. Database `booking_db`. R
 | --- | --- |
 | `hold` | Hold request, the Lua acquire and release calls, and the hold endpoints |
 | `booking` | Booking and seat entities, idempotent confirm, and cancel |
+| `kafka` | The `payment.events` listener and the dead-letter handler |
+| `outbox` | The booking outbox row and the relay that publishes `booking.events` |
+| `ticket` | The signed ticket token, the QR PNG, and check-in |
 | `availability` | AVAILABLE, HELD, and BOOKED for one show |
 | `catalog` | The `@HttpExchange` client and the timeout and 503 mapping |
 | `config` | Beans that wire the catalog `RestClient` and load the Lua scripts |
@@ -24,12 +27,14 @@ From the repository root, with Docker running and catalog already up:
 docker exec tb-postgres psql -U postgres -c "CREATE DATABASE booking_db"
 $env:JWT_SECRET = "<the secret from .env>"
 $env:INTERNAL_API_KEY = "<the same key payment-service uses>"
+$env:KAFKA_BOOTSTRAP_SERVERS = "localhost:9092"
+$env:TICKET_SIGNING_SECRET = "<at least 32 bytes>"
 mvnw.cmd -pl services/booking-service spring-boot:run
 ```
 
 `CREATE DATABASE` is only needed when the Postgres volume already existed. The init script `infra/docker/postgres/init/02-create-booking-db.sql` runs on an empty data directory. It does not run again on `tb-postgres-data`. The command adds a database. It does not delete `user_db` or `catalog_db`.
 
-Spring Boot does not read `.env`. Set `JWT_SECRET` and `INTERNAL_API_KEY` in the terminal that starts the service. Optional: `CATALOG_BASE_URL` (default `http://localhost:8082`), `PAYMENT_BASE_URL` (default `http://localhost:8084`), `HOLD_TTL` (default `PT10M`), and `PAYMENT_TTL` (default `PT10M`).
+Spring Boot does not read `.env`. Set `JWT_SECRET`, `INTERNAL_API_KEY`, `KAFKA_BOOTSTRAP_SERVERS`, and `TICKET_SIGNING_SECRET` in the terminal that starts the service. Optional: `CATALOG_BASE_URL` (default `http://localhost:8082`), `PAYMENT_BASE_URL` (default `http://localhost:8084`), `HOLD_TTL` (default `PT10M`), and `PAYMENT_TTL` (default `PT10M`).
 
 Defaults if the environment is unset: database `jdbc:postgresql://localhost:5432/booking_db`, user `postgres`, password `postgres`, Redis `localhost:6379`.
 

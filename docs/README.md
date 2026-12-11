@@ -1,6 +1,6 @@
 # SeatSync documentation
 
-Start here when you want the plan behind the code. `user-service`, `catalog-service`, `booking-service`, and `payment-service` are running. The gateway and notifications are still the plan.
+Start here when you want the plan behind the code. `user-service`, `catalog-service`, `booking-service`, `payment-service`, and `notification-service` are running. The API gateway is still the plan.
 
 | Document | What it is |
 | --- | --- |
@@ -8,6 +8,7 @@ Start here when you want the plan behind the code. `user-service`, `catalog-serv
 | [Catalog data model](architecture/catalog-data-model.md) | Venues, screens, seats, events, shows, prices, and the indexes. |
 | [Booking flow](architecture/booking-flow.md) | Hold, confirm, expiry, and the booking status diagram. |
 | [Payment flow](architecture/payment-flow.md) | Checkout, the signed webhook, refunds, and the expiry job. |
+| [Events](architecture/events.md) | Kafka topics, keys, and the path from webhook to email. |
 | [Authentication](architecture/authentication.md) | Register, login, and calling `/users/me` with a JWT. |
 | [user-service API](api/user-service.md) | Endpoints, status codes, and curl examples. |
 | [catalog-service API](api/catalog-service.md) | Browse and admin endpoints, with curl examples. |

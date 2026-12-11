@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<body>
+<p>Your ticket is confirmed.</p>
+<p><strong th:text="${eventTitle}">Event</strong></p>
+<p th:text="${venueName} + ' · ' + ${screenName}">Venue</p>
+<p th:text="${showTime}">Show time</p>
+<ul>
+    <li th:each="seat : ${seats}" th:text="${seat.label} + ' (' + ${seat.seatType} + ') ' + ${seat.price}">A-1</li>
+</ul>
+<p th:text="'Total ' + ${totalAmount}">Total</p>
+<p th:text="'Booking ' + ${bookingId}">Booking</p>
+<p><img src="cid:qr" alt="Ticket QR code"/></p>
+</body>
+</html>
