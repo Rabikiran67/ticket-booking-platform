@@ -1,0 +1,189 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "catalog-service", "version": "0.0.1" },
+  "paths": {
+    "/api/v1/cities": {
+      "get": {
+        "operationId": "cities",
+        "responses": {
+          "200": {
+            "description": "Cities",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Cities" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "operationId": "searchEvents",
+        "parameters": [
+          { "name": "city", "in": "query", "schema": { "type": "string" } },
+          { "name": "category", "in": "query", "schema": { "type": "string" } },
+          { "name": "date", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer" } },
+          { "name": "size", "in": "query", "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Page",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventPage" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}": {
+      "get": {
+        "operationId": "event",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Event",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventDetails" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}/shows": {
+      "get": {
+        "operationId": "eventShows",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "city", "in": "query", "schema": { "type": "string" } },
+          { "name": "date", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shows",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EventShows" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/shows/{id}": {
+      "get": {
+        "operationId": "show",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Show",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ShowDetails" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/shows/{id}/seats": {
+      "get": {
+        "operationId": "seats",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Seats",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SeatLayout" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Cities": {
+        "type": "object",
+        "required": ["cities"],
+        "properties": { "cities": { "type": "array", "items": { "type": "string" } } }
+      },
+      "EventSummary": {
+        "type": "object",
+        "required": ["id", "title", "category", "language", "durationMinutes"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "category": { "type": "string" },
+          "language": { "type": "string" },
+          "durationMinutes": { "type": "integer" },
+          "posterUrl": { "type": "string", "nullable": true }
+        }
+      },
+      "EventPage": {
+        "type": "object",
+        "required": ["content", "page", "size", "totalElements", "totalPages"],
+        "properties": {
+          "content": { "type": "array", "items": { "$ref": "#/components/schemas/EventSummary" } },
+          "page": { "type": "integer" },
+          "size": { "type": "integer" },
+          "totalElements": { "type": "integer", "format": "int64" },
+          "totalPages": { "type": "integer" }
+        }
+      },
+      "EventDetails": {
+        "type": "object",
+        "required": ["id", "title", "description", "category", "language", "durationMinutes", "ageRating"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "category": { "type": "string" },
+          "language": { "type": "string" },
+          "durationMinutes": { "type": "integer" },
+          "ageRating": { "type": "string" },
+          "releaseDate": { "type": "string", "nullable": true },
+          "posterUrl": { "type": "string", "nullable": true },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        }
+      },
+      "ShowSummary": {
+        "type": "object",
+        "required": ["id", "startTime", "endTime", "screenName", "status"],
+        "properties": {
+          "id": { "type": "string" },
+          "startTime": { "type": "string" },
+          "endTime": { "type": "string" },
+          "screenName": { "type": "string" },
+          "status": { "type": "string" }
+        }
+      },
+      "VenueShows": {
+        "type": "object",
+        "required": ["venueId", "venueName", "city", "shows"],
+        "properties": {
+          "venueId": { "type": "string" },
+          "venueName": { "type": "string" },
+          "city": { "type": "string" },
+          "shows": { "type": "array", "items": { "$ref": "#/components/schemas/ShowSummary" } }
+        }
+      },
+      "EventShows": {
+        "type": "object",
+        "required": ["eventId", "venues"],
+        "properties": {
+          "eventId": { "type": "string" },
+          "venues": { "type": "array", "items": { "$ref": "#/components/schemas/VenueShows" } }
+        }
+      },
+      "ShowDetails": {
+        "type": "object",
+        "required": ["id", "startTime", "screenName", "venueName", "city"],
+        "properties": {
+          "id": { "type": "string" },
+          "startTime": { "type": "string" },
+          "endTime": { "type": "string" },
+          "status": { "type": "string" },
+          "venueId": { "type": "string" },
+          "venueName": { "type": "string" },
+          "city": { "type": "string" },
+          "screenName": { "type": "string" }
+        }
+      },
+      "SeatLayout": {
+        "type": "object",
+        "required": ["showId", "screenName", "rows"],
+        "properties": {
+          "showId": { "type": "string" },
+          "screenName": { "type": "string" },
+          "rows": { "type": "array", "items": { "type": "object" } }
+        }
+      }
+    }
+  }
+}

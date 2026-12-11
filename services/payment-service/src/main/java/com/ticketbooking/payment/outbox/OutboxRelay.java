@@ -50,6 +50,9 @@ public class OutboxRelay {
             } catch (Exception exception) {
                 event.incrementAttempts();
                 log.warn("Outbox event {} was not acknowledged", event.getId(), exception);
+                // A later row in this batch can belong to the same booking. Publishing it
+                // now would put a newer event on the partition before this one.
+                break;
             }
         }
         return published;

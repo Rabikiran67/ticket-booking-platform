@@ -5,6 +5,7 @@ import com.ticketbooking.booking.hold.HoldProperties;
 import com.ticketbooking.booking.payment.PaymentProperties;
 import com.ticketbooking.booking.security.InternalApiProperties;
 import com.ticketbooking.booking.security.JwtProperties;
+import com.ticketbooking.booking.realtime.RealtimeProperties;
 import com.ticketbooking.booking.ticket.TicketProperties;
 import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;
@@ -20,7 +21,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         HoldProperties.class,
         PaymentProperties.class,
         InternalApiProperties.class,
-        TicketProperties.class
+        TicketProperties.class,
+        RealtimeProperties.class
 })
 public class BookingServiceApplication {
 

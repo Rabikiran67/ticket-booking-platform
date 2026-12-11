@@ -1,0 +1,136 @@
+/* hallmark: v2.0.0 theme darkroom amber; deal manual; genre atmospheric; job book a seat */
+/* critique: one amber control, square print, fibre paper in the light and warm black in the dark */
+/* waive: 54 display heads stay in the theme's capitals; labels, chips and nav stay sentence case */
+
+:root {
+  color-scheme: light;
+  --paper: oklch(95% 0.01 80);
+  --paper-2: oklch(92% 0.012 78);
+  --paper-3: oklch(88% 0.014 74);
+  --ink: oklch(14% 0.006 40);
+  --ink-2: oklch(28% 0.01 45);
+  --muted: oklch(46% 0.01 50);
+  --rule: oklch(80% 0.014 70);
+  --accent: oklch(50% 0.2 30);
+  --accent-deep: oklch(42% 0.16 32);
+  --accent-ink: oklch(97% 0.01 80);
+  --focus: oklch(50% 0.2 30);
+  --danger: oklch(42% 0.14 25);
+  --font-display: "Sofia Sans Extra Condensed", ui-sans-serif, sans-serif;
+  --font-body: "Barlow", ui-sans-serif, sans-serif;
+  --radius-card: 0;
+  --radius-control: 0;
+  --rule-hair: 1px;
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.5rem;
+  --space-2xl: 4rem;
+  --text-sm: 0.875rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 2rem;
+  --text-display: clamp(3.5rem, 8vw, 6.5rem);
+  --content: 72rem;
+  --grain: 0.12;
+  --shadow-card: none;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --paper: oklch(12.5% 0.008 55);
+  --paper-2: oklch(16% 0.009 55);
+  --paper-3: oklch(20.5% 0.01 55);
+  --ink: oklch(92% 0.012 78);
+  --ink-2: oklch(80% 0.012 75);
+  --muted: oklch(64% 0.012 65);
+  --rule: oklch(29% 0.01 55);
+  --accent: oklch(73% 0.15 58);
+  --accent-deep: oklch(50% 0.11 52);
+  --accent-ink: oklch(12.5% 0.008 55);
+  --focus: oklch(73% 0.15 58);
+  --danger: oklch(75% 0.12 30);
+  --grain: 0.07;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+h1,
+h2,
+.display {
+  font-family: var(--font-display);
+  font-weight: 200;
+  line-height: 1;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+h1 {
+  font-size: var(--text-display);
+  margin: 0;
+}
+
+h2 {
+  font-size: var(--text-xl);
+  margin: 0;
+}
+
+h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--text-lg);
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 35%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
