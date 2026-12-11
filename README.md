@@ -78,15 +78,15 @@ ticket-booking-platform/
 
 ## Project status
 
-Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is done: `catalog-service` and the Redis browse cache. Week 3 is done: `booking-service` holds seats in Redis and writes the booking. Week 4 is done: `payment-service` takes a mock payment, and the booking waits in `PENDING_PAYMENT` until the webhook. Week 5 is done: Kafka, a transactional outbox, and `notification-service` email a signed QR ticket. Week 6 is in progress: the React app covers sign-in and browsing. Seat selection is next.
+Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is done: `catalog-service` and the Redis browse cache. Week 3 is done: `booking-service` holds seats in Redis and writes the booking. Week 4 is done: `payment-service` takes a mock payment, and the booking waits in `PENDING_PAYMENT` until the webhook. Week 5 is done: Kafka, a transactional outbox, and `notification-service` email a signed QR ticket. Week 6 is done: the React app covers sign-in and browsing. Week 7 is done: the seat map, checkout, the mock payment, the QR ticket, and live seat colours over WebSockets.
 
 - [x] Week 1 — `user-service` and JWT
 - [x] Week 2 — `catalog-service` and Redis
 - [x] Week 3 — Bookings with Redis seat holds
 - [x] Week 4 — Payments
 - [x] Week 5 — Kafka and notifications
-- [ ] Week 6 — React frontend (in progress)
-- [ ] Week 7 — WebSocket seat map
+- [x] Week 6 — React frontend
+- [x] Week 7 — WebSocket seat map
 - [ ] Week 8 — Plain-English AI search
 - [ ] Week 9 — Docker, Kubernetes, GitHub Actions, AWS, and the load test
 
@@ -184,6 +184,8 @@ Open `http://localhost:5173`. Vite proxies `/api` to the services, so start user
 ### Screenshots
 
 At a desktop width the home page is fibre paper, the wordmark `House`, a city select, and one amber search control. The hero is "On in Bengaluru" with Movies, Concerts, Comedy, Sports, and Theatre as chips, then the week's event cards. The event page puts the title beside a poster block, a seven-day strip, and each venue's show times. Login is a single form. Dark mode is the same layout on a warm black ground with an amber Sign in button. A narrow width stacks the header and the poster above the title.
+
+The seat map is a grid of buttons under a "Screen this way" rule, with a sticky bar for the selection. Held seats are striped. Booked seats are crossed. Open the same show in a second window: a hold in the first turns that seat held in the second without a reload. Checkout counts down. The test gateway says "no real money". A confirmed booking shows the QR ticket.
 
 On macOS or Linux, use `export` and `./mvnw`. The wrapper downloads Maven on first use. You do not install Maven yourself.
 

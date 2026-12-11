@@ -14,6 +14,7 @@ import com.ticketbooking.booking.hold.HoldService;
 import com.ticketbooking.booking.payment.PaymentClient;
 import com.ticketbooking.booking.payment.PaymentOrder;
 import com.ticketbooking.booking.payment.PaymentProperties;
+import com.ticketbooking.booking.realtime.SeatUpdatePublisher;
 import com.ticketbooking.booking.ticket.QrCodes;
 import com.ticketbooking.booking.ticket.TicketClaims;
 import com.ticketbooking.booking.ticket.TicketController.CheckInResponse;
@@ -48,6 +49,7 @@ public class BookingService {
     private final TicketTokens ticketTokens;
     private final QrCodes qrCodes;
     private final ProcessedEventRepository processedEvents;
+    private final SeatUpdatePublisher seatUpdates;
 
     public BookingService(
             BookingRepository bookingRepository,
@@ -59,7 +61,8 @@ public class BookingService {
             BookingEvents bookingEvents,
             TicketTokens ticketTokens,
             QrCodes qrCodes,
-            ProcessedEventRepository processedEvents) {
+            ProcessedEventRepository processedEvents,
+            SeatUpdatePublisher seatUpdates) {
         this.bookingRepository = bookingRepository;
         this.bookingWriter = bookingWriter;
         this.holdService = holdService;
@@ -70,6 +73,7 @@ public class BookingService {
         this.ticketTokens = ticketTokens;
         this.qrCodes = qrCodes;
         this.processedEvents = processedEvents;
+        this.seatUpdates = seatUpdates;
     }
 
     public StartedBooking createFromHold(UUID userId, String email, UUID holdId, UUID idempotencyKey) {
@@ -156,6 +160,7 @@ public class BookingService {
             booking.issueTicket(ticketTokens.sign(booking));
             bookingRepository.saveAndFlush(booking);
             bookingEvents.confirmed(booking);
+            seatUpdates.booked(booking.getShowId(), seatIds(booking));
             return;
         }
         if (booking.getStatus() == BookingStatus.EXPIRED || booking.getStatus() == BookingStatus.CANCELLED) {
@@ -176,6 +181,7 @@ public class BookingService {
             booking.getSeats().forEach(seat -> seat.release(now));
             bookingRepository.saveAndFlush(booking);
             bookingEvents.cancelled(booking, "Payment failed", false);
+            seatUpdates.available(booking.getShowId(), seatIds(booking));
         }
     }
 
@@ -214,6 +220,7 @@ public class BookingService {
         booking.getSeats().forEach(seat -> seat.release(now));
         Booking saved = bookingRepository.saveAndFlush(booking);
         bookingEvents.cancelled(saved, "Cancelled by the customer", refundExpected);
+        seatUpdates.available(saved.getShowId(), seatIds(saved));
         return BookingResponse.from(saved);
     }
 
@@ -263,6 +270,10 @@ public class BookingService {
                 ? null
                 : new PaymentView(order.paymentId(), order.checkoutUrl(), booking.getTotalAmount());
         return new BookingCheckout(booking.getId(), booking.getStatus().name(), booking.getExpiresAt(), payment);
+    }
+
+    private static java.util.List<UUID> seatIds(Booking booking) {
+        return booking.getSeats().stream().map(seat -> seat.getId().getSeatId()).toList();
     }
 
     private Booking visible(UUID userId, boolean admin, UUID bookingId) {

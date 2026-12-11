@@ -30,6 +30,29 @@ export function formatDay(isoDate: string): string {
   }).format(new Date(Date.UTC(year, month - 1, day)))
 }
 
+export function formatShowWhen(isoDateTime: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    timeZone: ZONE,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(isoDateTime))
+}
+
+export function secondsLeft(expiresAt: string, now = Date.now()) {
+  return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000))
+}
+
+export function rupees(amount: number | string): string {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(Number(amount))
+}
+
 export function formatShowTime(isoDateTime: string): string {
   return new Intl.DateTimeFormat('en-IN', {
     timeZone: ZONE,

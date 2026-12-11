@@ -60,6 +60,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/shows/*/availability").permitAll()
+                            .requestMatchers("/ws", "/ws/**").permitAll()
                             .requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll();
                     if (environment.matchesProfiles("local")) {
                         auth.requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")

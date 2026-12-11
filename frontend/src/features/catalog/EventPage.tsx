@@ -102,14 +102,3 @@ export function EventPage() {
   )
 }
 
-export function ShowPlaceholderPage() {
-  return (
-    <div className="grid gap-4 py-10">
-      <h1>Seat selection is coming in Step 9</h1>
-      <p>The show is booked from here once the seat map is ready.</p>
-      <Link to="/" className="underline">
-        Back to the week
-      </Link>
-    </div>
-  )
-}

@@ -59,3 +59,31 @@ stateDiagram-v2
 Stored statuses are `PENDING_PAYMENT`, `CONFIRMED`, `CANCELLED`, and `EXPIRED`. A `PENDING_PAYMENT` seat shows as `HELD`. A `CONFIRMED` seat shows as `BOOKED`.
 
 Cancel sets `released_at` on the seat rows. Those rows leave the partial unique index, and availability shows `AVAILABLE` again. Cancelling a `CONFIRMED` booking also requests a refund. A cancel after the show has started is 400. A concurrent cancel that loses the `@Version` check is 409. Past `expires_at`, a job sets `EXPIRED` with `FOR UPDATE SKIP LOCKED` so two instances do not take the same row. That job is described in [payment-flow](payment-flow.md).
+
+## Browser journey
+
+The seat map at `/shows/{id}` is public. Hold, checkout, and the ticket need a login. The path is:
+
+1. The page loads the catalog show and seat layout, then availability.
+2. The customer selects up to 10 seats and posts a hold. The checkout page counts down to `expiresAt`.
+3. Pay posts the booking with one `Idempotency-Key` kept for that hold. A retry uses the same key.
+4. The mock gateway page calls `/mock-gateway/orders/{id}/pay`. The status page polls the booking until it is `CONFIRMED`, `CANCELLED`, or `EXPIRED`.
+5. The ticket image is fetched with the bearer token and shown from a blob URL. An `<img src>` cannot send that header.
+
+## Live updates
+
+A hold, a release, a confirmation, a failure, a cancel, an expiry, and a Redis hold-key timeout all publish one seat message. The publish waits until the database transaction commits. The message goes to Redis, and every booking-service instance forwards it to its own browsers.
+
+```mermaid
+flowchart LR
+  A["booking-service A"] --> R["Redis channel seat-updates"]
+  B["booking-service B"] --> R
+  R --> A
+  R --> B
+  A --> S1["STOMP /topic/shows/{id}/seats"]
+  B --> S2["STOMP /topic/shows/{id}/seats"]
+  S1 --> C1[Browsers on A]
+  S2 --> C2[Browsers on B]
+```
+
+The browser writes those changes into the TanStack Query cache. If the socket drops, it reconnects and reads availability again. A live message is a hint. Availability is the truth. See [ADR 0016](../adr/0016-live-seat-updates-websocket-stomp.md).

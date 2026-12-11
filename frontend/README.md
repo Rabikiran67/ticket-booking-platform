@@ -1,6 +1,6 @@
 # Frontend
 
-The browser app for browsing events and signing in. Seat selection is Step 9.
+The browser app. Sign in, browse, pick seats, pay on the test gateway, and see the ticket.
 
 ## Run
 
@@ -20,6 +20,7 @@ Open `http://localhost:5173`. The Vite server proxies API calls, so the browser 
 | `npm run typecheck` | `tsc -b` |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest, Testing Library, and MSW |
+| `npm run test:e2e` | Playwright against the running local stack. Not part of CI |
 | `npm run build` | Typecheck and production build |
 
 `gen:api` needs each service started with the `local` profile, because Swagger is public only then. If a service answers 401, the script uses the matching file in `openapi/` instead. Those files match the Java records. `openapi-typescript` 7.13 still declares a TypeScript 5 peer, and this app is on TypeScript 6, so `.npmrc` sets `legacy-peer-deps`.
@@ -32,11 +33,12 @@ Node 22.21.1 (Maintenance LTS) runs this app. Active LTS is 26.15.0, and 22.24.0
 | --- | --- |
 | `src/app` | Router, session, and the page shell's providers |
 | `src/features/auth` | Login, register, profile, and the Zod schemas |
-| `src/features/catalog` | Home, search, event, and the show placeholder |
+| `src/features/catalog` | Home, search, and the event page |
+| `src/features/booking` | Seat map, checkout, test payment, bookings, ticket, check-in |
 | `src/components/ui` | shadcn-style button, input, and label. This code is ours |
 | `src/components/common` | Header, footer, event card, empty state, skeleton |
 | `src/api` | `apiClient`, generated types, catalog and auth calls |
-| `src/lib` | `cn`, dates in Asia/Kolkata, token storage |
+| `src/lib` | `cn`, dates in Asia/Kolkata, token storage, the STOMP client |
 | `src/styles/theme.css` | Colour, type, and spacing tokens |
 
 `@/` maps to `src/`.
@@ -55,11 +57,21 @@ More specific paths are listed first. A key that starts with `^` is a regular ex
 | --- | --- |
 | `/api/v1/shows/{id}/availability` and `/api/v1/shows/{id}/holds` | booking, 8083 |
 | `/api/v1/holds`, `/api/v1/bookings`, `/api/v1/tickets` | booking, 8083 |
+| `/ws` | booking, 8083, with WebSocket upgrade |
+| `/mock-gateway` | payment, 8084 |
 | `/api/v1/payments` | payment, 8084 |
 | `/api/v1/auth`, `/api/v1/users`, `/api/v1/admin/users` | user, 8081 |
 | `/api/v1/cities`, `/api/v1/events`, other `/api/v1/shows` | catalog, 8082 |
 
 The browser only sees port 5173, so the services do not send CORS headers. An API gateway replaces this table in deployment.
+
+## Realtime
+
+`src/lib/realtime.ts` keeps one STOMP connection to `/ws`. It reconnects with a delay that doubles up to 15 seconds. `useSeatUpdates(showId)` subscribes to `/topic/shows/{showId}/seats` and writes the changes into the TanStack Query cache with `setQueryData`. There is no second copy in React state. On each reconnect the page refetches availability, because a message may have been missed. The seat map also refetches every 60 seconds while the tab is visible.
+
+The QR ticket is not an `<img src="/ticket.png">`. That request cannot send `Authorization`. The page fetches the PNG with the bearer token and shows `URL.createObjectURL`, then revokes the URL when the page unmounts.
+
+`npm run test:e2e` runs Playwright in `e2e/` against the services already running on this machine.
 
 ## Credits
 
@@ -80,3 +92,5 @@ Checked against the usual "generated UI" tells:
 | "Hindi · 2 hr · UA" as one dotted line | Each fact is its own line |
 | A button nested inside the login link | The login control is the link itself |
 | Broken `example.com` posters painting a broken-image icon over the date strip | A failed poster falls back to a paper block with the category |
+| A coloured seat grid with no text for held and booked | Held seats are striped and marked "–". Booked seats are crossed and marked "×". The accessible name includes the state |
+| A countdown chip, a stepper, and a toast library | One line of remaining time, one sticky bar, one status sentence |
