@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { categories, searchEvents, type EventSummary } from '@/api/catalog'
+import { AskSearch } from '@/features/catalog/AskSearch'
 import { useCity } from '@/components/common/shell'
 import { EventCard } from '@/components/common/event-card'
 import { Skeleton } from '@/components/common/skeleton'
@@ -42,6 +43,8 @@ export function HomePage() {
           </span>
         </Link>
       </section>
+
+      <AskSearch />
 
       <div className="flex flex-wrap gap-2">
         {categories.map((item) => (

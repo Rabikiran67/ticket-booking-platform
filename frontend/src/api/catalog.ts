@@ -24,10 +24,32 @@ export function fetchCities() {
   return apiClient<Cities>('/api/v1/cities')
 }
 
+export type AppliedFilters = {
+  city: string | null
+  categories: string[]
+  dateFrom: string | null
+  dateTo: string | null
+  maxPrice: number | null
+  language: string | null
+  text: string | null
+}
+
+export type AiSearchResponse = {
+  intent: AppliedFilters & { confidence: number }
+  appliedFilters: AppliedFilters
+  warnings: string[]
+  results: EventPage
+  source: 'AI' | 'FALLBACK'
+}
+
 export function searchEvents(query: {
   city?: string
   category?: string
   date?: string
+  dateFrom?: string
+  dateTo?: string
+  maxPrice?: number
+  language?: string
   q?: string
   page?: number
   size?: number
@@ -38,6 +60,13 @@ export function searchEvents(query: {
   }
   const suffix = params.size ? `?${params}` : ''
   return apiClient<EventPage>(`/api/v1/events${suffix}`)
+}
+
+export function askAiSearch(query: string) {
+  return apiClient<AiSearchResponse>('/api/v1/search/ai', {
+    method: 'POST',
+    body: JSON.stringify({ query }),
+  })
 }
 
 export function fetchEvent(id: string) {

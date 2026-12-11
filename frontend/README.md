@@ -94,3 +94,4 @@ Checked against the usual "generated UI" tells:
 | Broken `example.com` posters painting a broken-image icon over the date strip | A failed poster falls back to a paper block with the category |
 | A coloured seat grid with no text for held and booked | Held seats are striped and marked "–". Booked seats are crossed and marked "×". The accessible name includes the state |
 | A countdown chip, a stepper, and a toast library | One line of remaining time, one sticky bar, one status sentence |
+| A chat bubble, a sparkle icon, and a gradient "Ask AI" card | One ruled box, a small AI label, example sentences as buttons, and filter chips that match the rest of the page |

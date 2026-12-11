@@ -29,6 +29,7 @@ export default defineConfig({
       '/api/v1/admin/users': { target: user, changeOrigin: true },
       '/api/v1/auth': { target: user, changeOrigin: true },
       '/api/v1/users': { target: user, changeOrigin: true },
+      '/api/v1/search': { target: catalog, changeOrigin: true },
       '/api/v1/cities': { target: catalog, changeOrigin: true },
       '/api/v1/events': { target: catalog, changeOrigin: true },
       '/api/v1/shows': { target: catalog, changeOrigin: true },

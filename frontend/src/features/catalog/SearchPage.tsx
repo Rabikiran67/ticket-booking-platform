@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { categories, searchEvents } from '@/api/catalog'
+import { AskSearch } from '@/features/catalog/AskSearch'
 import { EmptyState } from '@/components/common/empty-state'
 import { EventCard } from '@/components/common/event-card'
 import { useCity } from '@/components/common/shell'
@@ -46,6 +47,7 @@ export function SearchPage() {
   return (
     <div className="grid gap-8">
       <h1>Search</h1>
+      <AskSearch />
       <form
         className="grid gap-4 border border-rule p-4 md:grid-cols-4"
         onSubmit={(event) => {
