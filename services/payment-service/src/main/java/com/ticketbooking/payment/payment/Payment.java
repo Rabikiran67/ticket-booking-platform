@@ -48,9 +48,6 @@ public class Payment {
     @Column(name = "failure_reason", length = 255)
     private String failureReason;
 
-    @Column(name = "booking_notified", nullable = false)
-    private boolean bookingNotified;
-
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -71,7 +68,6 @@ public class Payment {
         this.amountMinor = amountMinor;
         this.currency = currency;
         this.status = PaymentStatus.CREATED;
-        this.bookingNotified = false;
     }
 
     @PrePersist
@@ -96,7 +92,6 @@ public class Payment {
         }
         this.status = PaymentStatus.SUCCEEDED;
         this.gatewayPaymentId = gatewayPaymentId;
-        this.bookingNotified = false;
         return true;
     }
 
@@ -106,7 +101,6 @@ public class Payment {
         }
         this.status = PaymentStatus.FAILED;
         this.failureReason = reason;
-        this.bookingNotified = false;
         return true;
     }
 
@@ -124,10 +118,6 @@ public class Payment {
         }
         this.status = PaymentStatus.REFUNDED;
         return true;
-    }
-
-    public void markBookingNotified() {
-        this.bookingNotified = true;
     }
 
     public UUID getId() {
@@ -164,9 +154,5 @@ public class Payment {
 
     public String getFailureReason() {
         return failureReason;
-    }
-
-    public boolean isBookingNotified() {
-        return bookingNotified;
     }
 }

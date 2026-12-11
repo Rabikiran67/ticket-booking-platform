@@ -2,6 +2,7 @@ package com.ticketbooking.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import com.ticketbooking.events.PaymentSucceeded;
 import com.redis.testcontainers.RedisContainer;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -20,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -35,6 +38,7 @@ import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -48,6 +52,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -78,6 +83,7 @@ class BookingServiceIT {
         }
         registry.add("app.catalog.base-url", stub::baseUrl);
         registry.add("app.payment.base-url", payments::baseUrl);
+        SharedKafka.register(registry);
     }
 
     @AfterAll
@@ -99,10 +105,18 @@ class BookingServiceIT {
     @Autowired
     private StringRedisTemplate redisTemplate;
 
+    @Autowired
+    private KafkaTemplate<String, String> kafka;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
     @BeforeEach
     void clean() {
         jdbc.update("DELETE FROM booking_seats");
         jdbc.update("DELETE FROM bookings");
+        jdbc.update("DELETE FROM processed_events");
+        jdbc.update("DELETE FROM outbox_events");
         flushRedis();
         stub.down(false);
         stub.startInFuture();
@@ -262,11 +276,7 @@ class BookingServiceIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.seats[1].seatId").value(CatalogStub.SEAT_2.toString()))
                 .andExpect(jsonPath("$.seats[1].status").value("HELD"));
-        mockMvc.perform(post("/internal/bookings/{id}/payment-result", bookingId)
-                        .header("X-Internal-Api-Key", "test-internal-key")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"paymentId\":\"" + paymentId + "\",\"status\":\"SUCCEEDED\"}"))
-                .andExpect(status().isNoContent());
+        succeed(bookingId, paymentId);
         mockMvc.perform(get("/api/v1/shows/{showId}/availability", CatalogStub.SHOW_ID))
                 .andExpect(jsonPath("$.seats[1].status").value("BOOKED"));
         mockMvc.perform(post("/api/v1/bookings/{id}/cancel", bookingId).header("Authorization", "Bearer " + token))
@@ -352,10 +362,21 @@ class BookingServiceIT {
                 .andReturn();
     }
 
+    private void succeed(String bookingId, String paymentId) throws Exception {
+        UUID id = UUID.fromString(bookingId);
+        PaymentSucceeded event = PaymentSucceeded.of(UUID.fromString(paymentId), id, 20000, "INR");
+        kafka.send("payment.events", bookingId, jsonMapper.writeValueAsString(event)).get(10, TimeUnit.SECONDS);
+        await().atMost(Duration.ofSeconds(15)).until(() ->
+                "CONFIRMED".equals(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, id)));
+    }
+
     private void insertBooking(UUID id, UUID userId, UUID showId) {
         jdbc.update("""
-                INSERT INTO bookings (id, user_id, show_id, status, total_amount, idempotency_key, created_at, updated_at, version)
-                VALUES (?, ?, ?, 'CONFIRMED', 200.00, ?, now(), now(), 0)
+                INSERT INTO bookings (
+                    id, user_id, show_id, status, total_amount, idempotency_key, created_at, updated_at, version,
+                    user_email, event_title, venue_name, screen_name, show_start_time)
+                VALUES (?, ?, ?, 'CONFIRMED', 200.00, ?, now(), now(), 0,
+                    'user@example.com', 'The Last Screening', 'Plaza', 'Screen 1', now())
                 """, id, userId, showId, UUID.randomUUID());
     }
 

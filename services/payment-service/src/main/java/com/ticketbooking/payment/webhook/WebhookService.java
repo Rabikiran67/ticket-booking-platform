@@ -3,9 +3,6 @@ package com.ticketbooking.payment.webhook;
 import com.ticketbooking.payment.common.BadRequestException;
 import com.ticketbooking.payment.common.DuplicateWebhookException;
 import com.ticketbooking.payment.common.Signatures;
-import com.ticketbooking.payment.internal.BookingNotifier;
-import com.ticketbooking.payment.payment.Payment;
-import com.ticketbooking.payment.payment.PaymentRepository;
 import com.ticketbooking.payment.security.WebhookProperties;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -15,20 +12,11 @@ public class WebhookService {
 
     private final WebhookProperties webhookProperties;
     private final WebhookWriter webhookWriter;
-    private final PaymentRepository paymentRepository;
-    private final BookingNotifier bookingNotifier;
     private final JsonMapper jsonMapper;
 
-    public WebhookService(
-            WebhookProperties webhookProperties,
-            WebhookWriter webhookWriter,
-            PaymentRepository paymentRepository,
-            BookingNotifier bookingNotifier,
-            JsonMapper jsonMapper) {
+    public WebhookService(WebhookProperties webhookProperties, WebhookWriter webhookWriter, JsonMapper jsonMapper) {
         this.webhookProperties = webhookProperties;
         this.webhookWriter = webhookWriter;
-        this.paymentRepository = paymentRepository;
-        this.bookingNotifier = bookingNotifier;
         this.jsonMapper = jsonMapper;
     }
 
@@ -40,14 +28,10 @@ public class WebhookService {
         if (payload.eventId() == null || payload.eventId().isBlank() || payload.gatewayOrderId() == null) {
             throw new BadRequestException("Webhook body is not valid");
         }
-        boolean notify;
         try {
-            notify = webhookWriter.apply(payload);
+            webhookWriter.apply(payload);
         } catch (DuplicateWebhookException exception) {
-            return;
-        }
-        if (notify) {
-            paymentRepository.findByGatewayOrderId(payload.gatewayOrderId()).ifPresent(bookingNotifier::dispatch);
+            // The event id is already stored. A retried webhook changes nothing.
         }
     }
 

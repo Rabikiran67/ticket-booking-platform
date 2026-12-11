@@ -47,6 +47,27 @@ public class Booking {
     @Column(name = "payment_id")
     private UUID paymentId;
 
+    @Column(name = "user_email", nullable = false, length = 255)
+    private String userEmail;
+
+    @Column(name = "event_title", nullable = false, length = 200)
+    private String eventTitle;
+
+    @Column(name = "venue_name", nullable = false, length = 200)
+    private String venueName;
+
+    @Column(name = "screen_name", nullable = false, length = 200)
+    private String screenName;
+
+    @Column(name = "show_start_time", nullable = false)
+    private OffsetDateTime showStartTime;
+
+    @Column(name = "ticket_token")
+    private String ticketToken;
+
+    @Column(name = "checked_in_at")
+    private OffsetDateTime checkedInAt;
+
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
@@ -63,13 +84,25 @@ public class Booking {
     protected Booking() {
     }
 
-    public Booking(UUID userId, UUID showId, BigDecimal totalAmount, UUID idempotencyKey, OffsetDateTime expiresAt) {
+    public Booking(
+            UUID userId,
+            String userEmail,
+            UUID showId,
+            BigDecimal totalAmount,
+            UUID idempotencyKey,
+            OffsetDateTime expiresAt,
+            ShowSnapshot show) {
         this.id = UUID.randomUUID();
         this.userId = userId;
+        this.userEmail = userEmail;
         this.showId = showId;
         this.totalAmount = totalAmount;
         this.idempotencyKey = idempotencyKey;
         this.expiresAt = expiresAt;
+        this.eventTitle = show.eventTitle();
+        this.venueName = show.venueName();
+        this.screenName = show.screenName();
+        this.showStartTime = show.showStartTime();
         this.status = BookingStatus.PENDING_PAYMENT;
     }
 
@@ -106,6 +139,14 @@ public class Booking {
         this.paymentId = paymentId;
     }
 
+    public void issueTicket(String ticketToken) {
+        this.ticketToken = ticketToken;
+    }
+
+    public void checkIn(OffsetDateTime when) {
+        this.checkedInAt = when;
+    }
+
     public UUID getId() {
         return id;
     }
@@ -132,6 +173,34 @@ public class Booking {
 
     public UUID getPaymentId() {
         return paymentId;
+    }
+
+    public String getUserEmail() {
+        return userEmail;
+    }
+
+    public String getEventTitle() {
+        return eventTitle;
+    }
+
+    public String getVenueName() {
+        return venueName;
+    }
+
+    public String getScreenName() {
+        return screenName;
+    }
+
+    public OffsetDateTime getShowStartTime() {
+        return showStartTime;
+    }
+
+    public String getTicketToken() {
+        return ticketToken;
+    }
+
+    public OffsetDateTime getCheckedInAt() {
+        return checkedInAt;
     }
 
     public OffsetDateTime getCreatedAt() {

@@ -1,0 +1,88 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "booking-service", "version": "0.0.1" },
+  "paths": {
+    "/api/v1/shows/{showId}/availability": {
+      "get": {
+        "operationId": "availability",
+        "parameters": [{ "name": "showId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Availability",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Availability" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/shows/{showId}/holds": {
+      "post": {
+        "operationId": "createHold",
+        "parameters": [{ "name": "showId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "201": { "description": "Hold" } }
+      }
+    },
+    "/api/v1/holds/{holdId}": {
+      "get": {
+        "operationId": "hold",
+        "parameters": [{ "name": "holdId", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Hold",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Hold" } } }
+          }
+        }
+      }
+    },
+    "/api/v1/bookings": {
+      "post": {
+        "operationId": "createBooking",
+        "responses": { "201": { "description": "Checkout" } }
+      }
+    },
+    "/api/v1/bookings/{id}": {
+      "get": {
+        "operationId": "booking",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Booking",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Booking" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Availability": {
+        "type": "object",
+        "required": ["showId", "seats"],
+        "properties": {
+          "showId": { "type": "string" },
+          "seats": { "type": "array", "items": { "type": "object" } }
+        }
+      },
+      "Hold": {
+        "type": "object",
+        "required": ["holdId", "showId", "totalAmount", "expiresAt", "secondsRemaining"],
+        "properties": {
+          "holdId": { "type": "string" },
+          "showId": { "type": "string" },
+          "totalAmount": { "type": "number" },
+          "expiresAt": { "type": "string" },
+          "secondsRemaining": { "type": "integer" }
+        }
+      },
+      "Booking": {
+        "type": "object",
+        "required": ["id", "showId", "status", "totalAmount"],
+        "properties": {
+          "id": { "type": "string" },
+          "showId": { "type": "string" },
+          "status": { "type": "string" },
+          "totalAmount": { "type": "number" }
+        }
+      }
+    }
+  }
+}

@@ -10,12 +10,15 @@ import com.ticketbooking.booking.common.GoneException;
 import com.ticketbooking.booking.common.NotFoundException;
 import com.ticketbooking.booking.common.SeatTakenException;
 import com.ticketbooking.booking.common.ServiceUnavailableException;
+import com.ticketbooking.booking.realtime.SeatChange;
+import com.ticketbooking.booking.realtime.SeatUpdatePublisher;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,6 +40,7 @@ public class HoldService {
     private final DefaultRedisScript<Long> releaseScript;
     private final HoldProperties holdProperties;
     private final JsonMapper jsonMapper;
+    private final SeatUpdatePublisher seatUpdates;
 
     public HoldService(
             CatalogGateway catalogGateway,
@@ -45,7 +49,8 @@ public class HoldService {
             DefaultRedisScript<String> holdScript,
             DefaultRedisScript<Long> releaseScript,
             HoldProperties holdProperties,
-            JsonMapper jsonMapper) {
+            JsonMapper jsonMapper,
+            SeatUpdatePublisher seatUpdates) {
         this.catalogGateway = catalogGateway;
         this.bookingSeatRepository = bookingSeatRepository;
         this.redis = redis;
@@ -53,6 +58,7 @@ public class HoldService {
         this.releaseScript = releaseScript;
         this.holdProperties = holdProperties;
         this.jsonMapper = jsonMapper;
+        this.seatUpdates = seatUpdates;
     }
 
     public HoldResponse create(UUID userId, UUID showId, List<UUID> requestedSeatIds) {
@@ -81,6 +87,7 @@ public class HoldService {
         if (!taken.isBlank()) {
             throw new SeatTakenException("Some seats are already held", parseTaken(taken));
         }
+        seatUpdates.changes(showId, changesFor(seatIds, previous));
         return HoldResponse.from(info, holdProperties.ttl().toSeconds());
     }
 
@@ -94,6 +101,7 @@ public class HoldService {
     public void release(UUID userId, UUID holdId) {
         HoldInfo info = requireOwned(userId, holdId);
         releaseStored(info);
+        seatUpdates.available(info.showId(), info.seats().stream().map(HoldSeat::seatId).toList());
     }
 
     public HoldInfo requireOwned(UUID userId, UUID holdId) {
@@ -181,6 +189,22 @@ public class HoldService {
             ids.add(UUID.fromString(key.substring(split + 1)));
         }
         return ids;
+    }
+
+    private static List<SeatChange> changesFor(List<UUID> seatIds, HoldInfo previous) {
+        ArrayList<SeatChange> changes = new ArrayList<>();
+        HashSet<UUID> next = new HashSet<>(seatIds);
+        if (previous != null) {
+            for (HoldSeat old : previous.seats()) {
+                if (!next.contains(old.seatId())) {
+                    changes.add(new SeatChange(old.seatId(), "AVAILABLE"));
+                }
+            }
+        }
+        for (UUID seatId : seatIds) {
+            changes.add(new SeatChange(seatId, "HELD"));
+        }
+        return changes;
     }
 
     private static List<UUID> distinct(List<UUID> seatIds) {

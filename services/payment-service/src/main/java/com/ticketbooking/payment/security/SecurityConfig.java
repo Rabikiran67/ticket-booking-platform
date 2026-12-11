@@ -3,6 +3,7 @@ package com.ticketbooking.payment.security;
 import java.util.List;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -45,19 +46,25 @@ public class SecurityConfig {
             JwtAuthenticationConverter jwtAuthenticationConverter,
             AuthenticationEntryPoint authenticationEntryPoint,
             AccessDeniedHandler accessDeniedHandler,
-            InternalApiProperties internalApiProperties) throws Exception {
+            InternalApiProperties internalApiProperties,
+            Environment environment) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/internal/**").permitAll()
-                        .requestMatchers("/mock-gateway/**").permitAll()
-                        .requestMatchers("/api/v1/payments/webhooks/**").permitAll()
-                        .requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers("/internal/**").permitAll()
+                            .requestMatchers("/mock-gateway/**").permitAll()
+                            .requestMatchers("/api/v1/payments/webhooks/**").permitAll()
+                            .requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll();
+                    if (environment.matchesProfiles("local")) {
+                        auth.requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**")
+                                .permitAll();
+                    }
+                    auth.anyRequest().authenticated();
+                })
                 .exceptionHandling(handler -> handler
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))

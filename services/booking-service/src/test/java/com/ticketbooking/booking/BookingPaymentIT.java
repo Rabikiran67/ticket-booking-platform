@@ -1,6 +1,7 @@
 package com.ticketbooking.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -10,8 +11,14 @@ import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import com.redis.testcontainers.RedisContainer;
 import com.ticketbooking.booking.booking.BookingExpiryJob;
+import com.ticketbooking.booking.ticket.TicketClaims;
+import com.ticketbooking.booking.ticket.TicketTokens;
+import com.ticketbooking.events.PaymentFailed;
+import com.ticketbooking.events.PaymentSucceeded;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -32,6 +39,7 @@ import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -45,6 +53,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -73,6 +82,7 @@ class BookingPaymentIT {
         }
         registry.add("app.catalog.base-url", catalog::baseUrl);
         registry.add("app.payment.base-url", payments::baseUrl);
+        SharedKafka.register(registry);
     }
 
     @AfterAll
@@ -97,11 +107,22 @@ class BookingPaymentIT {
     @Autowired
     private BookingExpiryJob bookingExpiryJob;
 
+    @Autowired
+    private KafkaTemplate<String, String> kafka;
+
+    @Autowired
+    private JsonMapper jsonMapper;
+
+    @Autowired
+    private TicketTokens ticketTokens;
+
     @BeforeEach
     void clean() {
         bookingExpiryJob.pauseAfterLockForTest(null);
         jdbc.update("DELETE FROM booking_seats");
         jdbc.update("DELETE FROM bookings");
+        jdbc.update("DELETE FROM processed_events");
+        jdbc.update("DELETE FROM outbox_events");
         redisTemplate.execute((RedisCallback<Object>) connection -> {
             connection.serverCommands().flushDb();
             return null;
@@ -117,8 +138,10 @@ class BookingPaymentIT {
         Created created = book(token, CatalogStub.SEAT_1);
         mockMvc.perform(get("/api/v1/shows/{showId}/availability", CatalogStub.SHOW_ID))
                 .andExpect(jsonPath("$.seats[0].status").value("HELD"));
-        paymentResult(created.bookingId(), created.paymentId(), "SUCCEEDED");
-        paymentResult(created.bookingId(), created.paymentId(), "SUCCEEDED");
+        publish(created.bookingId(), created.paymentId(), "SUCCEEDED");
+        awaitStatus(created.bookingId(), "CONFIRMED");
+        publish(created.bookingId(), created.paymentId(), "SUCCEEDED");
+        awaitStatus(created.bookingId(), "CONFIRMED");
         mockMvc.perform(get("/api/v1/bookings/{id}", created.bookingId()).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
@@ -131,9 +154,10 @@ class BookingPaymentIT {
     void paymentFailureCancelsAndReleasesSeats() throws Exception {
         String token = token(UUID.randomUUID());
         Created created = book(token, CatalogStub.SEAT_2);
-        paymentResult(created.bookingId(), created.paymentId(), "FAILED");
-        paymentResult(created.bookingId(), created.paymentId(), "FAILED");
-        assertThat(statusOf(created.bookingId())).isEqualTo("CANCELLED");
+        publish(created.bookingId(), created.paymentId(), "FAILED");
+        awaitStatus(created.bookingId(), "CANCELLED");
+        publish(created.bookingId(), created.paymentId(), "FAILED");
+        awaitStatus(created.bookingId(), "CANCELLED");
         mockMvc.perform(get("/api/v1/shows/{showId}/availability", CatalogStub.SHOW_ID))
                 .andExpect(jsonPath("$.seats[1].status").value("AVAILABLE"));
     }
@@ -148,7 +172,8 @@ class BookingPaymentIT {
         assertThat(statusOf(created.bookingId())).isEqualTo("EXPIRED");
         mockMvc.perform(get("/api/v1/shows/{showId}/availability", CatalogStub.SHOW_ID))
                 .andExpect(jsonPath("$.seats[2].status").value("AVAILABLE"));
-        paymentResult(created.bookingId(), created.paymentId(), "SUCCEEDED");
+        publish(created.bookingId(), created.paymentId(), "SUCCEEDED");
+        await().atMost(Duration.ofSeconds(15)).until(() -> payments.refunds().contains(created.paymentId().toString()));
         assertThat(statusOf(created.bookingId())).isEqualTo("EXPIRED");
         assertThat(payments.refunds()).containsExactly(created.paymentId().toString());
     }
@@ -211,6 +236,93 @@ class BookingPaymentIT {
                 .andExpect(jsonPath("$.seats[3].status").value("AVAILABLE"));
     }
 
+    @Test
+    void theSamePaymentEventConfirmsOnce() throws Exception {
+        String token = token(UUID.randomUUID());
+        Created created = book(token, CatalogStub.SEAT_1);
+        PaymentSucceeded event = PaymentSucceeded.of(created.paymentId(), created.bookingId(), 20000, "INR");
+        String payload = jsonMapper.writeValueAsString(event);
+        kafka.send("payment.events", created.bookingId().toString(), payload).get(10, TimeUnit.SECONDS);
+        awaitStatus(created.bookingId(), "CONFIRMED");
+        await().atMost(Duration.ofSeconds(10)).until(() -> confirmedEvents(created.bookingId()) == 1);
+        kafka.send("payment.events", created.bookingId().toString(), payload).get(10, TimeUnit.SECONDS);
+        await().pollDelay(Duration.ofMillis(800)).atMost(Duration.ofSeconds(5)).until(() ->
+                processed(event.eventId()) == 1 && confirmedEvents(created.bookingId()) == 1);
+        assertThat(statusOf(created.bookingId())).isEqualTo("CONFIRMED");
+    }
+
+    @Test
+    void aPoisonMessageGoesToTheDeadLetterTopicAndTheConsumerContinues() throws Exception {
+        String token = token(UUID.randomUUID());
+        Created created = book(token, CatalogStub.SEAT_2);
+        kafka.send("payment.events", created.bookingId().toString(), "not-json").get(10, TimeUnit.SECONDS);
+        await().atMost(Duration.ofSeconds(15)).until(() ->
+                messages("payment.events.DLT", created.bookingId().toString()).contains("not-json"));
+        publish(created.bookingId(), created.paymentId(), "SUCCEEDED");
+        awaitStatus(created.bookingId(), "CONFIRMED");
+    }
+
+    @Test
+    void aSignedTicketChecksInOnce() throws Exception {
+        UUID userId = UUID.randomUUID();
+        String token = token(userId);
+        Created created = book(token, CatalogStub.SEAT_3);
+        mockMvc.perform(get("/api/v1/bookings/{id}/ticket.png", created.bookingId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Ticket is not ready"));
+        publish(created.bookingId(), created.paymentId(), "SUCCEEDED");
+        awaitStatus(created.bookingId(), "CONFIRMED");
+
+        String ticket = jdbc.queryForObject(
+                "SELECT ticket_token FROM bookings WHERE id = ?", String.class, created.bookingId());
+        TicketClaims claims = ticketTokens.verify(ticket);
+        assertThat(claims.seats()).containsExactly("A-3");
+        mockMvc.perform(post("/api/v1/tickets/check-in")
+                        .header("Authorization", "Bearer " + token(UUID.randomUUID(), "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ticketToken\":\"" + tamperedSeat(ticket) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Ticket signature is not valid"));
+        mockMvc.perform(post("/api/v1/tickets/check-in")
+                        .header("Authorization", "Bearer " + token(UUID.randomUUID(), "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ticketToken\":\"" + ticket + "bad\"}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/v1/bookings/{id}/ticket.png", created.bookingId())
+                        .header("Authorization", "Bearer " + token(UUID.randomUUID())))
+                .andExpect(status().isNotFound());
+        byte[] png = mockMvc.perform(get("/api/v1/bookings/{id}/ticket.png", created.bookingId())
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType(MediaType.IMAGE_PNG))
+                .andReturn()
+                .getResponse()
+                .getContentAsByteArray();
+        assertThat(png).startsWith((byte) 0x89, (byte) 'P', (byte) 'N', (byte) 'G');
+
+        mockMvc.perform(post("/api/v1/tickets/check-in")
+                        .header("Authorization", "Bearer " + token(UUID.randomUUID(), "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ticketToken\":\"" + ticket + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("This ticket is not for today"));
+        jdbc.update("UPDATE bookings SET show_start_time = now() WHERE id = ?", created.bookingId());
+        mockMvc.perform(post("/api/v1/tickets/check-in")
+                        .header("Authorization", "Bearer " + token(UUID.randomUUID(), "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ticketToken\":\"" + ticket + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bookingId").value(created.bookingId().toString()));
+        mockMvc.perform(post("/api/v1/tickets/check-in")
+                        .header("Authorization", "Bearer " + token(UUID.randomUUID(), "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ticketToken\":\"" + ticket + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("already used"));
+    }
+
     private Created book(String token, UUID seatId) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/bookings")
                         .header("Authorization", "Bearer " + token)
@@ -227,12 +339,59 @@ class BookingPaymentIT {
                 UUID.fromString(JsonPath.read(body, "$.payment.paymentId")));
     }
 
-    private void paymentResult(UUID bookingId, UUID paymentId, String status) throws Exception {
-        mockMvc.perform(post("/internal/bookings/{id}/payment-result", bookingId)
-                        .header("X-Internal-Api-Key", "test-internal-key")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"paymentId\":\"" + paymentId + "\",\"status\":\"" + status + "\"}"))
-                .andExpect(status().isNoContent());
+    private void publish(UUID bookingId, UUID paymentId, String status) throws Exception {
+        Object event = "FAILED".equals(status)
+                ? PaymentFailed.of(paymentId, bookingId, 20000, "INR")
+                : PaymentSucceeded.of(paymentId, bookingId, 20000, "INR");
+        kafka.send("payment.events", bookingId.toString(), jsonMapper.writeValueAsString(event))
+                .get(10, TimeUnit.SECONDS);
+    }
+
+    private void awaitStatus(UUID bookingId, String expected) {
+        await().atMost(Duration.ofSeconds(15)).until(() -> expected.equals(statusOf(bookingId)));
+    }
+
+    private int confirmedEvents(UUID bookingId) {
+        Integer rows = jdbc.queryForObject(
+                "SELECT count(*) FROM outbox_events WHERE event_type = 'BookingConfirmed' AND aggregate_id = ?",
+                Integer.class, bookingId);
+        return rows == null ? 0 : rows;
+    }
+
+    private int processed(UUID eventId) {
+        Integer rows = jdbc.queryForObject(
+                "SELECT count(*) FROM processed_events WHERE event_id = ?", Integer.class, eventId);
+        return rows == null ? 0 : rows;
+    }
+
+    private java.util.List<String> messages(String topic, String key) {
+        java.util.Properties props = new java.util.Properties();
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, SharedKafka.KAFKA.getBootstrapServers());
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.GROUP_ID_CONFIG, "test-" + UUID.randomUUID());
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, org.apache.kafka.common.serialization.StringDeserializer.class);
+        props.put(org.apache.kafka.clients.consumer.ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, org.apache.kafka.common.serialization.StringDeserializer.class);
+        java.util.List<String> found = new java.util.ArrayList<>();
+        try (org.apache.kafka.clients.consumer.KafkaConsumer<String, String> consumer =
+                new org.apache.kafka.clients.consumer.KafkaConsumer<>(props)) {
+            consumer.subscribe(java.util.List.of(topic));
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+            while (System.nanoTime() < deadline && found.isEmpty()) {
+                for (org.apache.kafka.clients.consumer.ConsumerRecord<String, String> record : consumer.poll(Duration.ofMillis(200))) {
+                    if (key.equals(record.key())) {
+                        found.add(record.value());
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    private static String tamperedSeat(String token) {
+        String[] parts = token.split("\\.", -1);
+        String json = new String(Base64.getUrlDecoder().decode(parts[0]), StandardCharsets.UTF_8).replace("A-3", "Z-9");
+        String payload = Base64.getUrlEncoder().withoutPadding().encodeToString(json.getBytes(StandardCharsets.UTF_8));
+        return payload + "." + parts[1];
     }
 
     private String hold(String token, UUID seatId) throws Exception {
@@ -250,6 +409,10 @@ class BookingPaymentIT {
     }
 
     private static String token(UUID userId) {
+        return token(userId, "USER");
+    }
+
+    private static String token(UUID userId, String role) {
         SecretKey key = new SecretKeySpec(
                 "test-only-secret-must-be-32-bytes-min".getBytes(StandardCharsets.UTF_8), "HmacSHA256");
         NimbusJwtEncoder encoder = new NimbusJwtEncoder(new ImmutableSecret<>(key));
@@ -260,7 +423,7 @@ class BookingPaymentIT {
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(600))
                 .claim("email", "user@example.com")
-                .claim("roles", List.of("USER"))
+                .claim("roles", List.of(role))
                 .build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
     }

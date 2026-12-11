@@ -10,7 +10,13 @@ public record CatalogShow(
         OffsetDateTime startTime,
         OffsetDateTime endTime,
         String status,
+        EventSummary event,
+        String venueName,
+        String screenName,
         List<Price> prices) {
+
+    public record EventSummary(UUID id, String title) {
+    }
 
     public record Price(String seatType, BigDecimal price) {
     }

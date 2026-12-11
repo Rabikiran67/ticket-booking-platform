@@ -1,5 +1,6 @@
 package com.ticketbooking.booking.booking;
 
+import com.ticketbooking.booking.realtime.SeatUpdatePublisher;
 import jakarta.persistence.EntityManager;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -13,11 +14,19 @@ public class BookingExpiryJob {
 
     private final EntityManager entityManager;
     private final BookingRepository bookingRepository;
+    private final BookingEvents bookingEvents;
+    private final SeatUpdatePublisher seatUpdates;
     private volatile Runnable afterLock;
 
-    public BookingExpiryJob(EntityManager entityManager, BookingRepository bookingRepository) {
+    public BookingExpiryJob(
+            EntityManager entityManager,
+            BookingRepository bookingRepository,
+            BookingEvents bookingEvents,
+            SeatUpdatePublisher seatUpdates) {
         this.entityManager = entityManager;
         this.bookingRepository = bookingRepository;
+        this.bookingEvents = bookingEvents;
+        this.seatUpdates = seatUpdates;
     }
 
     public void pauseAfterLockForTest(Runnable afterLock) {
@@ -50,6 +59,10 @@ public class BookingExpiryJob {
                 }
                 booking.expire();
                 booking.getSeats().forEach(seat -> seat.release(now));
+                bookingEvents.expired(booking);
+                seatUpdates.available(
+                        booking.getShowId(),
+                        booking.getSeats().stream().map(seat -> seat.getId().getSeatId()).toList());
             });
         }
         return ids;

@@ -1,6 +1,6 @@
 # Payment flow
 
-A booking waits for money. The hold becomes a `PENDING_PAYMENT` row, the mock gateway sends a signed webhook, and booking either confirms the seats or gives them back. The decision is [ADR 0010](../adr/0010-payment-saga-with-mock-gateway.md). The internal key is [ADR 0011](../adr/0011-internal-service-authentication.md).
+A booking waits for money. The hold becomes a `PENDING_PAYMENT` row, the mock gateway sends a signed webhook, and booking either confirms the seats or gives them back. The decision is [ADR 0010](../adr/0010-payment-saga-with-mock-gateway.md). The internal key is [ADR 0011](../adr/0011-internal-service-authentication.md). The webhook no longer calls booking over HTTP. It writes an outbox row, and Kafka carries the result. That decision is [ADR 0012](../adr/0012-kafka-with-transactional-outbox.md). The topic list is [events](events.md).
 
 The browser is never the proof of payment. `POST /mock-gateway/orders/{id}/pay` only asks the mock gateway to send a webhook. The webhook is what changes `payments.status`.
 
@@ -29,20 +29,20 @@ sequenceDiagram
   Mock->>Pay: POST /webhooks/mock with X-Signature
 
   alt Signature valid and payment succeeded, booking still pending
-    Pay->>PayDB: SUCCEEDED, record event_id
-    Pay->>Book: POST /internal/bookings/{id}/payment-result SUCCEEDED
-    Book->>BookDB: CONFIRMED
+    Pay->>PayDB: SUCCEEDED, event_id, and a PaymentSucceeded outbox row
+    Pay->>Book: Kafka payment.events
+    Book->>BookDB: CONFIRMED, ticket token, BookingConfirmed outbox row
   else Signature valid and payment failed
-    Pay->>PayDB: FAILED, record event_id
-    Pay->>Book: payment-result FAILED
-    Book->>BookDB: CANCELLED, release seats
+    Pay->>PayDB: FAILED and a PaymentFailed outbox row
+    Pay->>Book: Kafka payment.events
+    Book->>BookDB: CANCELLED, release seats, BookingCancelled outbox row
   else Succeeded after the booking expired or was cancelled
-    Pay->>PayDB: SUCCEEDED
-    Pay->>Book: payment-result SUCCEEDED
+    Pay->>PayDB: SUCCEEDED and a PaymentSucceeded outbox row
+    Pay->>Book: Kafka payment.events
     Book->>Pay: POST /internal/payments/{id}/refund
     Note over Book: Booking stays EXPIRED or CANCELLED
     Mock->>Pay: refund.succeeded webhook
-    Pay->>PayDB: REFUNDED
+    Pay->>PayDB: REFUNDED and a RefundSucceeded outbox row
   else Bad signature
     Pay-->>Mock: 401, no row changes
   end
@@ -55,23 +55,21 @@ Availability while this runs: seats on a `PENDING_PAYMENT` booking are `HELD`. S
 ```mermaid
 stateDiagram-v2
   [*] --> PENDING_PAYMENT: POST /bookings inserts the row
-  PENDING_PAYMENT --> CONFIRMED: payment-result SUCCEEDED
-  PENDING_PAYMENT --> CANCELLED: payment-result FAILED, or payment-service was down at create
+  PENDING_PAYMENT --> CONFIRMED: PaymentSucceeded while still pending
+  PENDING_PAYMENT --> CANCELLED: PaymentFailed, or payment-service was down at create
   PENDING_PAYMENT --> EXPIRED: expires_at passed, expiry job
   CONFIRMED --> CANCELLED: owner cancels, and a refund is requested
-  EXPIRED --> EXPIRED: a late SUCCEEDED does not confirm, it refunds
-  CANCELLED --> CANCELLED: a late SUCCEEDED refunds, it does not confirm
+  EXPIRED --> EXPIRED: a late PaymentSucceeded does not confirm, it refunds
+  CANCELLED --> CANCELLED: a late PaymentSucceeded refunds, it does not confirm
 ```
 
-`EXPIRED` and `CANCELLED` are terminal for the seat. A second payment-result with the same outcome does not change them again. `@Version` on the booking row rejects two writers who read the same version.
+`EXPIRED` and `CANCELLED` are terminal for the seat. The same `eventId` is stored in `processed_events` and skipped the second time. A new event with the same outcome does not move the booking again. `@Version` on the booking row rejects two writers who read the same version.
 
-## Why the notify call is retried
+## Why the outbox replaced the HTTP callback
 
-After the webhook transaction commits, payment-service calls booking-service. Spring Framework 7 `@Retryable` retries that call with exponential backoff when the HTTP client throws. If booking-service is still down, `booking_notified` stays false. A scheduled job loads those rows and tries again.
+The webhook transaction inserts the payment status and the `outbox_events` row together. The relay publishes after commit. Booking can be down. The event stays unpublished, then stays on the Kafka log, until booking handles it. A duplicate delivery is ignored because `processed_events.event_id` is inserted in the same transaction as the booking change.
 
-`booking_notified` starts false in the same transaction as the status change, so a crash after commit still leaves a row the job can see. A crash after booking accepted the call, but before we set the flag, sends the call again. The payment-result handler is idempotent, so the second call is safe.
-
-The HTTP call is still a poor long-term bus. Payment-service has to know booking's URL, the call sits inside the webhook request, and a long outage is a homemade queue of one boolean. Step 7 writes an outbox row in the same transaction as the payment update and a relay publishes it to Kafka. Booking can be down for a long time. The event stays in the log until booking handles it. One table can carry every later event, not only this one callback.
+The old `booking_notified` column, the `@Retryable` HTTP client, and `POST /internal/bookings/{id}/payment-result` are gone. Booking still calls `POST /internal/payments` and the refund route over HTTP. Those calls need an answer before the booking request or the compensation can finish.
 
 ## Expiry on more than one instance
 
