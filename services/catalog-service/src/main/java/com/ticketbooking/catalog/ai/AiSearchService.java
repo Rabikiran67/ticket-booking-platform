@@ -32,6 +32,7 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
@@ -166,6 +167,12 @@ public class AiSearchService {
             @Override
             public Flux<ChatResponse> stream(Prompt prompt) {
                 return model.stream(prompt);
+            }
+
+            @Override
+            public ChatOptions getOptions() {
+                ChatOptions options = model.getOptions();
+                return options != null ? options : ChatOptions.builder().build();
             }
         };
         SearchIntent intent = ChatClient.builder(capturing)
