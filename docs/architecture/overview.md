@@ -1,6 +1,6 @@
 # Architecture overview
 
-Status: `user-service`, `catalog-service`, and `booking-service` are running. The gateway, payments, and notifications on this page are still the plan. The catalog tables are drawn in [catalog-data-model](catalog-data-model.md). The hold and confirm path that runs today is drawn in [booking-flow](booking-flow.md).
+Status: `user-service`, `catalog-service`, `booking-service`, and `payment-service` are running. The gateway and notifications on this page are still the plan. The catalog tables are drawn in [catalog-data-model](catalog-data-model.md). Holds are drawn in [booking-flow](booking-flow.md). Payment is drawn in [payment-flow](payment-flow.md).
 
 How a client registers, logs in, and calls `/api/v1/users/me` is drawn in [authentication](authentication.md).
 
@@ -69,12 +69,12 @@ The arrows are the plan. The gateway is the only HTTP door for the browser. `not
 
 ## Booking flow
 
-This is the path that has to stay correct under a crowd. The steps that run today are in [booking-flow](booking-flow.md): hold, then confirm, which writes `CONFIRMED` with no payment yet. The list below is the full product path, including payment and the ticket, which are later weeks.
+This is the path that has to stay correct under a crowd. Holds and the booking row are in [booking-flow](booking-flow.md). Payment, the webhook, and the refund when a success arrives late are in [payment-flow](payment-flow.md). The list below is the full product path. The ticket over Kafka is still a later week. The running notify step is an HTTP call with retries, not Kafka yet.
 
 1. The customer picks seats for a show.
 2. `booking-service` writes a hold in Redis. The hold belongs to that customer and expires after 10 minutes. While the hold exists, another customer cannot take those seats.
-3. The customer pays through `payment-service`. Until that service exists, confirm writes the booking directly.
-4. If payment succeeds in time, `booking-service` writes a confirmed booking to PostgreSQL and removes the Redis hold. The seat is sold. A partial unique index on the seat is the backstop if Redis is wrong.
+3. Confirm writes `PENDING_PAYMENT` and releases the Redis hold. The customer pays through `payment-service`.
+4. If payment succeeds before `expires_at`, the booking becomes `CONFIRMED`. The seat was already owned by the booking row. A partial unique index on the seat is the backstop if two confirms race.
 5. `booking-service` publishes a "booking confirmed" event to Kafka. `notification-service` consumes it and sends the ticket.
 
 If the hold expires before confirm, the Redis key disappears. The seats return to the pool. There is no confirmed booking, so there is nothing to send.

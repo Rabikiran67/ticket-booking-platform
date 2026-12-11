@@ -1,13 +1,15 @@
 package com.ticketbooking.booking.availability;
 
+import com.ticketbooking.booking.booking.ActiveSeat;
 import com.ticketbooking.booking.booking.BookingSeatRepository;
+import com.ticketbooking.booking.booking.BookingStatus;
 import com.ticketbooking.booking.catalog.CatalogGateway;
 import com.ticketbooking.booking.catalog.CatalogSeatLayout;
 import com.ticketbooking.booking.hold.HoldService;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -46,13 +48,22 @@ public class AvailabilityService {
         }
         List<String> keys = seats.stream().map(seat -> HoldService.seatKey(showId, seat.id())).toList();
         List<String> held = keys.isEmpty() ? List.of() : redis.opsForValue().multiGet(keys);
-        Set<UUID> booked = new HashSet<>(bookingSeatRepository.findActiveSeatIds(showId));
+        Map<UUID, BookingStatus> active = new HashMap<>();
+        for (ActiveSeat seat : bookingSeatRepository.findActiveSeats(showId)) {
+            active.put(seat.seatId(), seat.status());
+        }
         List<SeatAvailability> result = new ArrayList<>();
         for (int i = 0; i < seats.size(); i++) {
             CatalogSeatLayout.Seat seat = seats.get(i);
-            String status = booked.contains(seat.id())
-                    ? "BOOKED"
-                    : held != null && held.get(i) != null ? "HELD" : "AVAILABLE";
+            BookingStatus bookingStatus = active.get(seat.id());
+            String status;
+            if (bookingStatus == BookingStatus.CONFIRMED) {
+                status = "BOOKED";
+            } else if (bookingStatus == BookingStatus.PENDING_PAYMENT || (held != null && held.get(i) != null)) {
+                status = "HELD";
+            } else {
+                status = "AVAILABLE";
+            }
             result.add(new SeatAvailability(seat.id(), labels.get(i), seat.seatType(), seat.price(), status));
         }
         return new AvailabilityResponse(showId, result);

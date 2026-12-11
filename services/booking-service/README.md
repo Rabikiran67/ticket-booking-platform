@@ -1,6 +1,6 @@
 # booking-service
 
-Holds seats for 10 minutes and writes a confirmed booking. Two customers do not get the same seat. Payment is not in this service yet. Confirm creates status `CONFIRMED` directly, and that shortcut is temporary until Step 6.
+Holds seats for 10 minutes, then writes `PENDING_PAYMENT` and asks payment-service to take the money. Two customers do not get the same seat. `CONFIRMED` happens only after a successful payment-result.
 
 Package root: `com.ticketbooking.booking`. Port `8083`. Database `booking_db`. Redis is the same `tb-redis` catalog uses.
 
@@ -23,12 +23,13 @@ From the repository root, with Docker running and catalog already up:
 ```text
 docker exec tb-postgres psql -U postgres -c "CREATE DATABASE booking_db"
 $env:JWT_SECRET = "<the secret from .env>"
+$env:INTERNAL_API_KEY = "<the same key payment-service uses>"
 mvnw.cmd -pl services/booking-service spring-boot:run
 ```
 
 `CREATE DATABASE` is only needed when the Postgres volume already existed. The init script `infra/docker/postgres/init/02-create-booking-db.sql` runs on an empty data directory. It does not run again on `tb-postgres-data`. The command adds a database. It does not delete `user_db` or `catalog_db`.
 
-Spring Boot does not read `.env`. Set `JWT_SECRET` in the terminal that starts the service. Optional: `CATALOG_BASE_URL` (default `http://localhost:8082`) and `HOLD_TTL` (default `PT10M`).
+Spring Boot does not read `.env`. Set `JWT_SECRET` and `INTERNAL_API_KEY` in the terminal that starts the service. Optional: `CATALOG_BASE_URL` (default `http://localhost:8082`), `PAYMENT_BASE_URL` (default `http://localhost:8084`), `HOLD_TTL` (default `PT10M`), and `PAYMENT_TTL` (default `PT10M`).
 
 Defaults if the environment is unset: database `jdbc:postgresql://localhost:5432/booking_db`, user `postgres`, password `postgres`, Redis `localhost:6379`.
 

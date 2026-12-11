@@ -6,17 +6,17 @@ Successful JSON uses `application/json`. Errors use `application/problem+json` (
 
 Availability is public. Every other endpoint needs `Authorization: Bearer <accessToken>` from `user-service`. Booking checks the signature and the issuer `ticket-booking/user-service`. The user id is the `sub` claim. Booking does not call user-service.
 
-Catalog must be running. Booking calls it at `CATALOG_BASE_URL` (default `http://localhost:8082`). If catalog is down or slower than the timeout, the call is 503 `Catalog is unavailable`.
+Catalog must be running. Booking calls it at `CATALOG_BASE_URL` (default `http://localhost:8082`). If catalog is down or slower than the timeout, the call is 503 `Catalog is unavailable`. Payment-service must be running at `PAYMENT_BASE_URL` (default `http://localhost:8084`). If it is down when a booking is created, the call is 503 `Payment service is unavailable` and the seats are released.
 
 PowerShell removes quotes inside a curl string. Write the JSON to a file and send it with `curl.exe --data-binary "@file.json"`.
 
-Confirm writes status `CONFIRMED` with no payment. That is temporary until Step 6.
+Confirm inserts `PENDING_PAYMENT`. The booking becomes `CONFIRMED` only after payment-service reports success. See [payment-flow](../architecture/payment-flow.md).
 
 ## GET /api/v1/shows/{showId}/availability
 
 Public. Every seat of the show. Status is `AVAILABLE`, `HELD`, or `BOOKED`. `BOOKED` wins when a hold key is also present.
 
-The seat list comes from catalog. Hold keys are one Redis `MGET` of the known seat ids. Booked seats are one query for `booking_seats` where `released_at` is null. The service does not call Redis `KEYS`. `KEYS` scans the whole keyspace and blocks Redis while it does.
+The seat list comes from catalog. Hold keys are one Redis `MGET` of the known seat ids. Active booking seats are one query for `booking_seats` where `released_at` is null. A `CONFIRMED` booking shows `BOOKED`. A `PENDING_PAYMENT` booking shows `HELD`. The service does not call Redis `KEYS`. `KEYS` scans the whole keyspace and blocks Redis while it does.
 
 Unknown show is 404. Catalog down is 503.
 
@@ -76,8 +76,10 @@ The first success is 201. The same user and the same key again is 200 and the sa
 
 The hold must still exist and belong to this user. Missing or expired is 410. A seat that lost the race to the unique index is 409 `Seat already booked`.
 
+The row is `PENDING_PAYMENT`. `expiresAt` is now plus `PAYMENT_TTL` (default 10 minutes). `payment.amount` is rupees. `payment.checkoutUrl` is the mock checkout on payment-service. The Redis hold is released after the insert. The seats stay unavailable because the booking row owns them.
+
 ```json
-{"id":"...","showId":"...","status":"CONFIRMED","totalAmount":400.00,"seats":[{"seatId":"...","label":"A-1","seatType":"REGULAR","price":200.00}],"createdAt":"..."}
+{"bookingId":"...","status":"PENDING_PAYMENT","expiresAt":"...","payment":{"paymentId":"...","checkoutUrl":"http://localhost:8084/mock-gateway/orders/order_.../pay","amount":400.00}}
 ```
 
 ```text
@@ -108,7 +110,9 @@ curl.exe -s http://localhost:8083/api/v1/bookings/<booking-id> -H "Authorization
 
 ## POST /api/v1/bookings/{id}/cancel
 
-The owner only. An admin who is not the owner gets 404, same as a stranger. The show must not have started (catalog `startTime`). After start, 400 `The show has already started`. Already cancelled is 409 `Booking is already cancelled`. A concurrent update that loses `@Version` is 409 `The booking changed while you were updating it`.
+The owner only. An admin who is not the owner gets 404, same as a stranger. The show must not have started (catalog `startTime`). After start, 400 `The show has already started`. Already cancelled or expired is 409 `Booking is already cancelled`. A concurrent update that loses `@Version` is 409 `The booking changed while you were updating it`.
+
+A `CONFIRMED` booking asks payment-service to refund before the seats are released. A `PENDING_PAYMENT` booking does not refund yet. If the customer pays after the cancel, the payment-result handler refunds instead of confirming.
 
 Success is 200 and the booking with `status` `CANCELLED`. Seat rows get `released_at`, so availability shows `AVAILABLE`.
 
@@ -128,4 +132,14 @@ curl.exe -s -X POST http://localhost:8083/api/v1/bookings/<booking-id>/cancel -H
 | 404 | Unknown show, someone else's booking or hold |
 | 409 | Seat taken, seat already booked, show not scheduled, already cancelled, version conflict |
 | 410 | Hold expired or missing when the owner asks for it |
-| 503 | Catalog or Redis cannot be used right now |
+| 503 | Catalog, Redis, or payment-service cannot be used right now |
+
+## POST /internal/bookings/{id}/payment-result
+
+Called by payment-service only. Header `X-Internal-Api-Key`. Body `{ "paymentId": "...", "status": "SUCCEEDED" }` or `"FAILED"`. Success is 204.
+
+`SUCCEEDED` on `PENDING_PAYMENT` sets `CONFIRMED`. `FAILED` on `PENDING_PAYMENT` sets `CANCELLED` and releases the seats. The same result again is a no-op. `SUCCEEDED` when the booking is already `EXPIRED` or `CANCELLED` does not confirm. Booking calls payment-service to refund. A wrong key is 401 `Invalid internal API key`.
+
+```text
+curl.exe -s -o NUL -w "%{http_code}" -X POST http://localhost:8083/internal/bookings/<booking-id>/payment-result -H "X-Internal-Api-Key: <internal-key>" -H "Content-Type: application/json" --data-binary "@payment-result.json"
+```

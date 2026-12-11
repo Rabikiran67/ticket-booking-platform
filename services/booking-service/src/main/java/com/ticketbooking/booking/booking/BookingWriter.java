@@ -1,8 +1,11 @@
 package com.ticketbooking.booking.booking;
 
 import com.ticketbooking.booking.common.ConflictException;
+import com.ticketbooking.booking.common.NotFoundException;
 import com.ticketbooking.booking.hold.HoldInfo;
 import com.ticketbooking.booking.hold.HoldSeat;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -18,8 +21,8 @@ public class BookingWriter {
     }
 
     @Transactional
-    public Booking insert(UUID userId, HoldInfo hold, UUID idempotencyKey) {
-        Booking booking = new Booking(userId, hold.showId(), hold.totalAmount(), idempotencyKey);
+    public Booking insert(UUID userId, HoldInfo hold, UUID idempotencyKey, OffsetDateTime expiresAt) {
+        Booking booking = new Booking(userId, hold.showId(), hold.totalAmount(), idempotencyKey, expiresAt);
         for (HoldSeat seat : hold.seats()) {
             booking.addSeat(new BookingSeat(
                     booking, hold.showId(), seat.seatId(), seat.label(), seat.seatType(), seat.price()));
@@ -35,6 +38,27 @@ public class BookingWriter {
             }
             throw exception;
         }
+    }
+
+    @Transactional
+    public Booking attachPayment(UUID bookingId, UUID paymentId) {
+        Booking booking = bookingRepository.findWithSeatsById(bookingId)
+                .orElseThrow(() -> new NotFoundException("Booking not found"));
+        booking.attachPayment(paymentId);
+        return bookingRepository.saveAndFlush(booking);
+    }
+
+    @Transactional
+    public void cancelAndRelease(UUID bookingId) {
+        Booking booking = bookingRepository.findWithSeatsById(bookingId)
+                .orElseThrow(() -> new NotFoundException("Booking not found"));
+        if (booking.getStatus() == BookingStatus.CANCELLED) {
+            return;
+        }
+        booking.cancel();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        booking.getSeats().forEach(seat -> seat.release(now));
+        bookingRepository.saveAndFlush(booking);
     }
 
     private static boolean mentions(Throwable exception, String text) {

@@ -32,6 +32,11 @@ app:
     base-url: ${CATALOG_BASE_URL:http://localhost:8082}
   hold:
     ttl: ${HOLD_TTL:PT10M}
+  payment:
+    base-url: ${PAYMENT_BASE_URL:http://localhost:8084}
+    ttl: ${PAYMENT_TTL:PT10M}
+  internal:
+    api-key: ${INTERNAL_API_KEY}
 
 server:
   port: 8083

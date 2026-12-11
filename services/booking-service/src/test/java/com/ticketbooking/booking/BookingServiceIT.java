@@ -66,19 +66,27 @@ class BookingServiceIT {
     static final RedisContainer redis = new RedisContainer("redis:8.12.2");
 
     private static CatalogStub stub;
+    private static PaymentStub payments;
 
     @DynamicPropertySource
-    static void catalog(DynamicPropertyRegistry registry) throws Exception {
+    static void services(DynamicPropertyRegistry registry) throws Exception {
         if (stub == null) {
             stub = new CatalogStub();
         }
+        if (payments == null) {
+            payments = new PaymentStub();
+        }
         registry.add("app.catalog.base-url", stub::baseUrl);
+        registry.add("app.payment.base-url", payments::baseUrl);
     }
 
     @AfterAll
     static void stopStub() {
         if (stub != null) {
             stub.stop();
+        }
+        if (payments != null) {
+            payments.stop();
         }
     }
 
@@ -98,6 +106,7 @@ class BookingServiceIT {
         flushRedis();
         stub.down(false);
         stub.startInFuture();
+        payments.down(false);
     }
 
     @Test
@@ -192,7 +201,7 @@ class BookingServiceIT {
                                 .andReturn();
                         codes.add(result.getResponse().getStatus());
                         if (result.getResponse().getStatus() == 200 || result.getResponse().getStatus() == 201) {
-                            ids.add(JsonPath.read(result.getResponse().getContentAsString(), "$.id"));
+                            ids.add(JsonPath.read(result.getResponse().getContentAsString(), "$.bookingId"));
                         }
                     } catch (Exception exception) {
                         codes.add(0);
@@ -246,10 +255,19 @@ class BookingServiceIT {
     void cancelFreesSeatsAndAStartedShowCannotBeCancelled() throws Exception {
         String token = token(UUID.randomUUID());
         String holdId = hold(token, CatalogStub.SEAT_2);
-        String bookingId = confirm(token, holdId);
+        MvcResult created = confirmResult(token, holdId);
+        String bookingId = JsonPath.read(created.getResponse().getContentAsString(), "$.bookingId");
+        String paymentId = JsonPath.read(created.getResponse().getContentAsString(), "$.payment.paymentId");
         mockMvc.perform(get("/api/v1/shows/{showId}/availability", CatalogStub.SHOW_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.seats[1].seatId").value(CatalogStub.SEAT_2.toString()))
+                .andExpect(jsonPath("$.seats[1].status").value("HELD"));
+        mockMvc.perform(post("/internal/bookings/{id}/payment-result", bookingId)
+                        .header("X-Internal-Api-Key", "test-internal-key")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentId\":\"" + paymentId + "\",\"status\":\"SUCCEEDED\"}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/shows/{showId}/availability", CatalogStub.SHOW_ID))
                 .andExpect(jsonPath("$.seats[1].status").value("BOOKED"));
         mockMvc.perform(post("/api/v1/bookings/{id}/cancel", bookingId).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -320,7 +338,18 @@ class BookingServiceIT {
                         .content("{\"holdId\":\"" + holdId + "\"}"))
                 .andExpect(status().isCreated())
                 .andReturn();
-        return JsonPath.read(result.getResponse().getContentAsString(), "$.id");
+        return JsonPath.read(result.getResponse().getContentAsString(), "$.bookingId");
+    }
+
+    private MvcResult confirmResult(String token, String holdId) throws Exception {
+        return mockMvc.perform(post("/api/v1/bookings")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"holdId\":\"" + holdId + "\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
+                .andReturn();
     }
 
     private void insertBooking(UUID id, UUID userId, UUID showId) {

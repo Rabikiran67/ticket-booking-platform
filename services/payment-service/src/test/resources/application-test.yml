@@ -1,0 +1,19 @@
+app:
+  jwt:
+    secret: test-only-secret-must-be-32-bytes-min
+    issuer: ticket-booking/user-service
+  webhook:
+    secret: test-webhook-secret-at-least-32b
+  internal:
+    api-key: test-internal-key
+  booking:
+    retry:
+      max-retries: 3
+      delay-ms: 20
+      multiplier: 2
+      max-delay-ms: 80
+      scan-delay-ms: 3600000
+  gateway:
+    mock:
+      min-delay: PT0.05S
+      max-delay: PT0.05S

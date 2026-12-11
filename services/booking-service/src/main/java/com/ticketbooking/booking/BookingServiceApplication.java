@@ -2,14 +2,24 @@ package com.ticketbooking.booking;
 
 import com.ticketbooking.booking.catalog.CatalogProperties;
 import com.ticketbooking.booking.hold.HoldProperties;
+import com.ticketbooking.booking.payment.PaymentProperties;
+import com.ticketbooking.booking.security.InternalApiProperties;
 import com.ticketbooking.booking.security.JwtProperties;
 import java.util.TimeZone;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
-@EnableConfigurationProperties({JwtProperties.class, CatalogProperties.class, HoldProperties.class})
+@EnableScheduling
+@EnableConfigurationProperties({
+        JwtProperties.class,
+        CatalogProperties.class,
+        HoldProperties.class,
+        PaymentProperties.class,
+        InternalApiProperties.class
+})
 public class BookingServiceApplication {
 
     static {

@@ -27,3 +27,5 @@ ADRs in this folder are numbered and kept. When a decision changes, we add a new
 | [0007](0007-shared-jwt-validation-across-services.md) | Shared JWT validation across services | Accepted |
 | [0008](0008-seat-holds-with-redis-lua-and-db-unique-index.md) | Seat holds with Redis Lua and a database unique index | Accepted |
 | [0009](0009-sync-http-from-booking-to-catalog.md) | Synchronous HTTP from booking-service to catalog-service | Accepted |
+| [0010](0010-payment-saga-with-mock-gateway.md) | Payment saga with a mock gateway | Accepted |
+| [0011](0011-internal-service-authentication.md) | Internal service authentication with a shared API key | Accepted |

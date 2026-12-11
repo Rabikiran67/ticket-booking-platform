@@ -4,3 +4,8 @@ app:
     issuer: ticket-booking/user-service
   hold:
     ttl: PT10M
+  payment:
+    base-url: http://127.0.0.1:9
+    ttl: PT10M
+  internal:
+    api-key: test-internal-key

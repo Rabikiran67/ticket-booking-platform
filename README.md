@@ -4,7 +4,7 @@ SeatSync is an event and movie ticket booking platform. It is a portfolio projec
 
 A customer will browse movies and live events, pick seats, hold them for a short time, pay, and receive a ticket. Behind that simple flow, separate services will own accounts, the catalog, bookings, payments, and notifications, and they will talk to each other through an API gateway, Redis, and Kafka.
 
-`user-service`, `catalog-service`, and `booking-service` run. A client can register, log in, and browse events, venues, and shows without an account. An admin token can change the catalog. A logged-in user can hold seats and confirm a booking. Payment is not built yet.
+`user-service`, `catalog-service`, `booking-service`, and `payment-service` run. A client can register, log in, and browse events, venues, and shows without an account. An admin token can change the catalog. A logged-in user can hold seats, start a booking, and pay through the mock gateway. The booking stays pending until a signed webhook says the payment succeeded.
 
 ## The problem
 
@@ -78,12 +78,12 @@ ticket-booking-platform/
 
 ## Project status
 
-Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is done: `catalog-service` and the Redis browse cache. Week 3 is in progress: `booking-service` holds seats in Redis and writes a confirmed booking. Payment is the next week.
+Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is done: `catalog-service` and the Redis browse cache. Week 3 is done: `booking-service` holds seats in Redis and writes the booking. Week 4 is in progress: `payment-service` takes a mock payment, and the booking waits in `PENDING_PAYMENT` until the webhook.
 
 - [x] Week 1 — `user-service` and JWT
 - [x] Week 2 — `catalog-service` and Redis
-- [ ] Week 3 — Bookings with Redis seat holds (in progress)
-- [ ] Week 4 — Payments
+- [x] Week 3 — Bookings with Redis seat holds
+- [ ] Week 4 — Payments (in progress)
 - [ ] Week 5 — Kafka and notifications
 - [ ] Week 6 — React frontend
 - [ ] Week 7 — WebSocket seat map and QR tickets
@@ -114,6 +114,7 @@ Postgres init scripts run only when the data directory is empty. If `tb-postgres
 ```text
 docker exec tb-postgres psql -U postgres -c "CREATE DATABASE catalog_db"
 docker exec tb-postgres psql -U postgres -c "CREATE DATABASE booking_db"
+docker exec tb-postgres psql -U postgres -c "CREATE DATABASE payment_db"
 ```
 
 The local catalog seed used to be a versioned `V2` migration. It is now the repeatable file `R__seed_local_catalog.sql`. A database that already recorded the old `V2` seed will refuse to start, because Flyway remembers a version the files no longer have. `catalog_db` on this laptop holds only seed data. Drop it and create it again, then start catalog with the `local` profile so Flyway runs `V1`, `V2` (the overlap constraint), and the seed:
@@ -140,16 +141,26 @@ $env:JWT_SECRET = "<the secret from .env>"
 mvnw.cmd -pl services/catalog-service spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
 
-`booking-service` (port 8083). It uses the same `JWT_SECRET` and the same Redis. Catalog must already be up, because booking asks it for the show and the seats.
+`booking-service` (port 8083). It uses the same `JWT_SECRET` and the same Redis. Catalog must already be up, because booking asks it for the show and the seats. It also calls payment-service, and it checks `INTERNAL_API_KEY` on the payment-result route.
 
 ```text
 $env:JWT_SECRET = "<the secret from .env>"
+$env:INTERNAL_API_KEY = "<shared with payment-service>"
 mvnw.cmd -pl services/booking-service spring-boot:run
+```
+
+`payment-service` (port 8084). Same `JWT_SECRET` and the same `INTERNAL_API_KEY`. `PAYMENT_WEBHOOK_SECRET` signs the mock webhook. This is not a real provider key.
+
+```text
+$env:JWT_SECRET = "<the secret from .env>"
+$env:INTERNAL_API_KEY = "<shared with booking-service>"
+$env:PAYMENT_WEBHOOK_SECRET = "<a long random string>"
+mvnw.cmd -pl services/payment-service spring-boot:run
 ```
 
 On macOS or Linux, use `export` and `./mvnw`. The wrapper downloads Maven on first use. You do not install Maven yourself.
 
-Then open `http://localhost:8081/api/v1/ping`, `http://localhost:8082/api/v1/cities`, `http://localhost:8083/actuator/health`. Register and login calls are in [the user-service API doc](docs/api/user-service.md). Browse and admin calls are in [the catalog-service API doc](docs/api/catalog-service.md). Holds and bookings are in [the booking-service API doc](docs/api/booking-service.md).
+Then open `http://localhost:8081/api/v1/ping`, `http://localhost:8082/api/v1/cities`, `http://localhost:8083/actuator/health`, `http://localhost:8084/actuator/health`. Register and login calls are in [the user-service API doc](docs/api/user-service.md). Browse and admin calls are in [the catalog-service API doc](docs/api/catalog-service.md). Holds and bookings are in [the booking-service API doc](docs/api/booking-service.md). Payments are in [the payment-service API doc](docs/api/payment-service.md).
 
 The placeholders in `.env.example` are for this local PostgreSQL only: database `user_db`, user `postgres`, password `postgres`. `JWT_SECRET` in that file is empty on purpose. Replace the database password if you run anything other than this laptop database.
 
@@ -163,6 +174,8 @@ The placeholders in `.env.example` are for this local PostgreSQL only: database 
 - [booking-service API](docs/api/booking-service.md)
 - [Catalog data model](docs/architecture/catalog-data-model.md)
 - [Booking flow](docs/architecture/booking-flow.md)
+- [Payment flow](docs/architecture/payment-flow.md)
+- [payment-service API](docs/api/payment-service.md)
 - [Architecture decision records](docs/adr/README.md)
 - [Daily log](docs/daily-log/2026-12-10.md)
 - [Contributing](CONTRIBUTING.md)

@@ -23,6 +23,7 @@
         <module>services/user-service</module>
         <module>services/catalog-service</module>
         <module>services/booking-service</module>
+        <module>services/payment-service</module>
     </modules>
 
     <properties>
