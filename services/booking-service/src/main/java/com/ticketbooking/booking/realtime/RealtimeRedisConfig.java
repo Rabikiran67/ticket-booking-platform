@@ -11,14 +11,17 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 @Configuration
 public class RealtimeRedisConfig {
 
-    public RealtimeRedisConfig(StringRedisTemplate redis) {
+    public RealtimeRedisConfig(StringRedisTemplate redis, RealtimeProperties properties) {
+        if (!properties.configureKeyspaceEvents()) {
+            return;
+        }
         try {
             redis.execute(connection -> {
                 connection.serverCommands().setConfig("notify-keyspace-events", "Ex");
                 return null;
             }, true);
         } catch (RuntimeException ignored) {
-            // The compose file also starts Redis with this flag. A locked-down server can refuse CONFIG.
+            // Local Redis can refuse CONFIG if it was started read-only. The compose file also sets the flag.
         }
     }
 

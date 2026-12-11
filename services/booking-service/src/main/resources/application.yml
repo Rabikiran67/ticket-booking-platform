@@ -57,6 +57,8 @@ app:
   realtime:
     allowed-origins:
       - ${REALTIME_ALLOWED_ORIGIN:http://localhost:5173}
+    # Local Redis accepts CONFIG SET. Managed Redis (ElastiCache) does not; set the flag in the parameter group.
+    configure-keyspace-events: false
 
 server:
   port: 8083

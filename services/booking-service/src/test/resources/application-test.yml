@@ -11,6 +11,8 @@ app:
     api-key: test-internal-key
   ticket:
     signing-secret: test-ticket-secret-must-be-32-bytes-min
+  realtime:
+    configure-keyspace-events: true
   outbox:
     relay-delay-ms: 200
 spring:

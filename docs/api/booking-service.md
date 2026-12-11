@@ -173,3 +173,5 @@ Public and read-only. Connect with STOMP to `ws://localhost:8083/ws` and subscri
 ```
 
 `status` is `AVAILABLE`, `HELD`, or `BOOKED`. The message is a hint. `GET /availability` is the truth. See [ADR 0016](../adr/0016-live-seat-updates-websocket-stomp.md).
+
+Expired hold keys become `AVAILABLE` only when Redis emits keyspace events (`notify-keyspace-events Ex`). Locally, `app.realtime.configure-keyspace-events` is true and the service runs `CONFIG SET`. That property defaults to false. Managed Redis, including AWS ElastiCache, blocks `CONFIG`. There the flag is set on the Redis parameter group, not by the application.

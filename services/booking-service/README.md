@@ -38,6 +38,8 @@ Spring Boot does not read `.env`. Set `JWT_SECRET`, `INTERNAL_API_KEY`, `KAFKA_B
 
 Defaults if the environment is unset: database `jdbc:postgresql://localhost:5432/booking_db`, user `postgres`, password `postgres`, Redis `localhost:6379`.
 
+Hold expiry publishes `AVAILABLE` when Redis keyspace notifications include `Ex`. The local profile sets `app.realtime.configure-keyspace-events` to true, which runs `CONFIG SET` at startup. The default is false. ElastiCache and other managed Redis servers reject `CONFIG`; set `notify-keyspace-events` to `Ex` in the Redis parameter group instead.
+
 On macOS or Linux, `export JWT_SECRET=...` and use `./mvnw`.
 
 ## Redis keys
