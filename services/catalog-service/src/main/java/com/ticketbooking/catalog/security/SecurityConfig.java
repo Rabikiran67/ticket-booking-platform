@@ -61,6 +61,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> {
                     auth.requestMatchers(HttpMethod.GET, "/api/v1/cities", "/api/v1/events", "/api/v1/events/**", "/api/v1/shows/**")
                             .permitAll()
+                            .requestMatchers(HttpMethod.POST, "/api/v1/search/ai").permitAll()
                             .requestMatchers("/actuator/health", "/actuator/info", "/error").permitAll()
                             .requestMatchers("/api/v1/admin/**").hasRole("ADMIN");
                     if (environment.matchesProfiles("local")) {

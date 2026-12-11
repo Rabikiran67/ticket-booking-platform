@@ -1,6 +1,23 @@
 spring:
   application:
     name: catalog-service
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.anthropic.autoconfigure.AnthropicChatAutoConfiguration
+  ai:
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      init:
+        pull-model-strategy: never
+      chat:
+        options:
+          model: ${AI_MODEL:llama3.2:3b}
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+  profiles:
+    group:
+      local:
+        - ai-ollama
   datasource:
     url: ${CATALOG_DB_URL:jdbc:postgresql://localhost:5432/catalog_db}
     username: ${DB_USERNAME:postgres}
@@ -28,6 +45,11 @@ app:
   jwt:
     secret: ${JWT_SECRET}
     issuer: ticket-booking/user-service
+  ai:
+    timeout: ${AI_TIMEOUT:5s}
+    min-confidence: 0.4
+    requests-per-minute: 10
+    cache-ttl: 10m
 
 server:
   port: 8082
