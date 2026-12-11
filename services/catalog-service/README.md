@@ -13,6 +13,7 @@ Package root: `com.ticketbooking.catalog`. Port `8082`.
 | `security` | The copied JWT resource-server setup. See [ADR 0007](../../docs/adr/0007-shared-jwt-validation-across-services.md) |
 | `common` | `PageResponse` and the `ProblemDetail` handler |
 | `config` | Redis cache manager and the fail-open error handler |
+| `ai` | Plain-English search. The model returns filters. Search returns events. |
 
 ## Run it
 
@@ -37,6 +38,29 @@ The `local` profile adds `classpath:db/seed` to Flyway and turns SQL logging on.
 `V2__prevent_overlapping_shows.sql` adds the exclusion constraint `shows_no_scheduled_overlap`. Creating a show still counts overlapping rows first and returns a clear 409. If two creates pass that count together, the constraint rejects the second insert and the API returns the same 409.
 
 On macOS or Linux, `export JWT_SECRET=...` and use `./mvnw`.
+
+## Plain-English search
+
+Install [Ollama](https://ollama.com), then pull a small model that returns JSON. `llama3.2:3b` is about 2 GB on disk and needs roughly 4 to 6 GB of RAM. Thinking models such as Qwen3 return reasoning text instead of JSON, so do not use those here.
+
+```text
+ollama pull llama3.2:3b
+```
+
+The `local` profile includes `ai-ollama`. Environment variables, also listed in `.env.example`:
+
+| Variable | Meaning |
+| --- | --- |
+| `OLLAMA_BASE_URL` | Default `http://localhost:11434`. |
+| `AI_MODEL` | Default `llama3.2:3b`. For the optional Anthropic profile, set a small Claude model. |
+| `AI_TIMEOUT` | Default `5s`. After this, the search falls back to a keyword query. |
+| `ANTHROPIC_API_KEY` | Empty unless you start with the `ai-anthropic` profile. Never commit a real key. |
+
+The golden-set evaluation calls the local model and is not part of `mvn verify`:
+
+```text
+.\mvnw.cmd -pl services/catalog-service verify "-Dgroups=ai-eval"
+```
 
 Defaults if the environment is unset: database `jdbc:postgresql://localhost:5432/catalog_db`, user `postgres`, password `postgres`, Redis `localhost:6379`.
 

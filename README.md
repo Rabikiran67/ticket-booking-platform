@@ -78,7 +78,7 @@ ticket-booking-platform/
 
 ## Project status
 
-Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is done: `catalog-service` and the Redis browse cache. Week 3 is done: `booking-service` holds seats in Redis and writes the booking. Week 4 is done: `payment-service` takes a mock payment, and the booking waits in `PENDING_PAYMENT` until the webhook. Week 5 is done: Kafka, a transactional outbox, and `notification-service` email a signed QR ticket. Week 6 is done: the React app covers sign-in and browsing. Week 7 is done: the seat map, checkout, the mock payment, the QR ticket, and live seat colours over WebSockets.
+Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and checks roles. Week 2 is done: `catalog-service` and the Redis browse cache. Week 3 is done: `booking-service` holds seats in Redis and writes the booking. Week 4 is done: `payment-service` takes a mock payment, and the booking waits in `PENDING_PAYMENT` until the webhook. Week 5 is done: Kafka, a transactional outbox, and `notification-service` email a signed QR ticket. Week 6 is done: the React app covers sign-in and browsing. Week 7 is done: the seat map, checkout, the mock payment, the QR ticket, and live seat colours over WebSockets. Week 8 is done: plain-English search. The model only extracts filters. The catalog search returns the events. The home page has an "Ask in plain English" box with example chips.
 
 - [x] Week 1 — `user-service` and JWT
 - [x] Week 2 — `catalog-service` and Redis
@@ -87,7 +87,7 @@ Week 1 is done: `user-service` stores accounts, issues a 15 minute JWT, and chec
 - [x] Week 5 — Kafka and notifications
 - [x] Week 6 — React frontend
 - [x] Week 7 — WebSocket seat map
-- [ ] Week 8 — Plain-English AI search
+- [x] Week 8 — Plain-English AI search
 - [ ] Week 9 — Docker, Kubernetes, GitHub Actions, AWS, and the load test
 
 ### Later / backlog

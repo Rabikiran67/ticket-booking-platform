@@ -52,6 +52,20 @@ Each item is `{id, title, category, language, durationMinutes, posterUrl}`. Age 
 curl.exe -s "http://localhost:8082/api/v1/events?city=Bengaluru&q=screening&page=0&size=20"
 ```
 
+## POST /api/v1/search/ai
+
+Public. Body `{ "query": "..." }` from 3 to 200 characters. The model turns the sentence into filters. The normal event search returns the page. The model does not invent events.
+
+```json
+{"intent":{"city":"Bengaluru","categories":["COMEDY"],"dateFrom":"2026-12-13","dateTo":"2026-12-14","maxPrice":500,"language":null,"text":null,"confidence":0.9},"appliedFilters":{"city":"Bengaluru","categories":["COMEDY"],"dateFrom":"2026-12-13","dateTo":"2026-12-14","maxPrice":500,"language":null,"text":null},"warnings":[],"results":{"content":[],"page":0,"size":20,"totalElements":0,"totalPages":0},"source":"AI"}
+```
+
+`source` is `AI` or `FALLBACK`. Fallback means the model timed out, failed, or returned confidence below 0.4, and `results` is a title search for the raw sentence. More than 10 calls in a minute from one IP (or one user id) is 429 with a `Retry-After` header.
+
+```text
+curl.exe -s -X POST http://localhost:8082/api/v1/search/ai -H "Content-Type: application/json" --data-binary "@query.json"
+```
+
 ## GET /api/v1/events/{id}
 
 Public. One event. Cached for 10 minutes. Unknown id is 404 `Event not found`.

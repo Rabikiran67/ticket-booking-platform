@@ -34,3 +34,4 @@ ADRs in this folder are numbered and kept. When a decision changes, we add a new
 | [0014](0014-signed-qr-tickets.md) | Signed QR tickets | Accepted |
 | [0015](0015-frontend-stack-and-design-system.md) | Frontend stack and design system | Accepted |
 | [0016](0016-live-seat-updates-websocket-stomp.md) | Live seat updates over WebSocket and STOMP | Accepted |
+| [0017](0017-ai-search-intent-extraction.md) | AI search extracts filters, then the catalog search runs | Accepted |
